@@ -5,7 +5,7 @@ are. **Read this first, then `CLAUDE.md` (code rules) and `DESIGN.md` (visual ru
 Keep this file current: update it in the same change whenever features, structure or key
 decisions change.
 
-_Last updated: 2026-11-06_
+_Last updated: 2026-12-09_
 
 ## What it is
 
@@ -16,7 +16,8 @@ roleplay server on FiveM. Its first feature is **chat log capture**: saving the 
 which the game itself throws away on every reconnect, to plain text files on disk, and
 browsing them in a **log viewer** with name and kind filters. Selected lines can be
 **extracted** into transparent PNG "chat screenshots" (in-game look) for laying over game
-screenshots, kept on the **Log Screenshots** page. The **Screenshot Editor** does that
+screenshots, kept on the **Log Screenshots** page; the **Log Generator** writes such
+lines from scratch (a kind, a character, the text). The **Screenshot Editor** does that
 laying over: pick a canvas size, add game screenshots and chat images as layers (move,
 resize, rotate, opacity, order) and export a PNG or JPEG at a chosen quality; exports are
 listed on the **Saved Screenshots** page.
@@ -27,13 +28,14 @@ listed on the **Saved Screenshots** page.
 |------------------|------------------------------------------------------------------------|
 | App shell        | Done: undecorated window with WorldKit's own title bar (drag area, minimize/maximize/close), sidebar + page area |
 | Look             | Done: redesign from the **WorldKit Redesign** canvas — dark graphite ground, one orange accent, Geist + Geist Mono, line icons |
-| Sidebar          | Done: collapsible (232 ↔ 66 dp, 200 ms), brand, Logs / Log Screenshots, a divider, Screenshot Editor (badge while it has layers) / Saved Screenshots, live capture status card, Settings at the bottom |
+| Sidebar          | Done: collapsible (232 ↔ 66 dp, 200 ms), brand, Logs / Log Screenshots / Log Generator, a divider, Screenshot Editor (badge while it has layers) / Saved Screenshots, live capture status card, Settings at the bottom |
 | Screenshot Editor| Done: canvas size from templates, a custom W×H, a preset or the first image; layers from game screenshots (multi-select Open dialog; PNG/JPEG/BMP/WebP ≤ 8192 px) and chat images (picker over Log Screenshots); drag to move with snapping to the canvas edges/center, corner/edge handles to resize (aspect kept, Shift free), rotation handle (Shift 15°), inspector fields (X/Y/W/H/rotation/opacity slider), Fit canvas / Actual size, duplicate, delete, hide, reorder (list buttons, `[` `]`, Ctrl+↑/↓), undo/redo, Ctrl+wheel zoom and pan, canvas background None/Black/White; **Close** returns to the template picker (asks first when there are layers); properties and layers sit in a compact 216 dp panel (24 dp controls) so the canvas gets the room |
 | Export           | Done: dialog with PNG (Lossless or Smaller file = reduced colors, 10–100 %) or JPEG (quality 10–100 %, default 92), presets (format + quality + canvas size, saved from the dialog, default in Settings), Save As (only the chosen type), rendered off the UI goroutine, toast with Show in folder |
 | Saved Screenshots| Done: every export (from `exports.json`) grouped by day: thumbnail, name, folder, size, format, file size; detail view; Show in folder; Delete (confirmed; only listed, unchanged files); missing files can be removed from the list |
 | Logs page        | Done: "Live now" card for the session being captured; sessions grouped Today / Yesterday / Earlier this week / month, each with start time, duration, characters, line count and a kind bar; search by character or date |
 | Log viewer       | Done: always-visible toolbar (find text, kind segments All/IC/me/do/b/f/PMs, Characters menu, timestamps switch), filter chips + Clear filters, timestamp column, drag/Shift+click/Ctrl+A/Esc selection, floating selection bar (Copy, **Extract image**, ×), toasts ("Screenshot saved · View" opens it) |
-| Extract dialog   | Done: **Extract image** opens a modal with a live preview, the Transparent/Dark/Light backdrop, the game's chat look as set in its settings — **Font** (Arial · Mukta) and **Chat scale** (50–150 %, steps of 5, default 100; the image grows with it) — and **Max width** (200–1800 px; lines wrap to fit, default the in-game chat width at any scale); "Save as they are, or edit them first?" → **Edit** makes the preview itself editable: drag/Shift+click/Ctrl+A to select text on the image, **Italic**, a color picker (chat colors) and **Default** apply to it; click and type, Backspace/Delete/Enter, arrows/Home/End, Ctrl+Z undo; **reorder lines** by dragging the grip beside each (or Alt+Up/Down); **Merge lines** joins the selected lines one person said ("X says: A." + "X says: B." → "X says: A. B."); **presets** of background, chat font and scale, and max width (older font-size presets get the nearest scale): pick one in the dialog, **Save as preset…**, the default one applies to the first extract; **Copy image** (or Ctrl+C while the dialog is open) puts exactly what Save image would write on the clipboard (dialog stays open, toast "Image copied to clipboard") |
+| Extract dialog   | Done: **Extract image** opens a modal with a live preview, the Transparent/Dark/Light backdrop, the game's chat look as set in its settings — **Font** (Arial · Mukta · SA-MP, the old SA-MP look) and **Chat scale** (50–150 %, steps of 5, default 100; the image grows with it) — and **Max width** (200–1800 px; lines wrap to fit, default the in-game chat width at any scale); on Transparent, a **Stroke** (1–4 px outline in a chosen color, in place of the shadow); "Save as they are, or edit them first?" → **Edit** makes the preview itself editable: drag/Shift+click/Ctrl+A to select text on the image, **Italic**, a color picker (chat colors) and **Default** apply to it; click and type, Backspace/Delete/Enter, arrows/Home/End, Ctrl+Z undo; **reorder lines** by dragging the grip beside each (or Alt+Up/Down); **Merge lines** joins the selected lines one person said ("X says: A." + "X says: B." → "X says: A. B."); **presets** of background, chat font and scale, and max width (older font-size presets get the nearest scale): pick one in the dialog, **Save as preset…**, the default one applies to the first extract; **Copy image** (or Ctrl+C while the dialog is open) puts exactly what Save image would write on the clipboard (dialog stays open, toast "Image copied to clipboard") |
+| Log Generator    | Done: a page of line cards — kind (Says, Shouts, Whispers, Says [low]/[lower], /me, /my, /ame, /do, Plain text), optional character (typed, or picked from a menu of the characters already on the page), for speech "said to" and Phone/Car/Radio, for plain text a color, the text; add at the end or **+** under any line (both take that line's kind and character), move up/down, remove — beside a live preview and the Extract dialog's look options and presets (`lookControls`); **Save to Log Screenshots** (toast with View) and **Copy image**. Lines are written in the game's own formats (`internal/chatgen`), so they parse back as the same kinds. Kept in memory only |
 | Screenshot look  | Done: markup `/italic/` and `*action*` (in the /me color), markers removed; Dark/Light backdrops are a box behind each row of text, transparent elsewhere |
 | Log Screenshots  | Done: gallery grouped by day, checkerboard 1:1 previews, hover actions (Show in folder, Delete); detail view with a Transparent/Dark/Light preview (boxes behind the text rows), **Copy image** (on the chosen background) and details; delete with confirmation |
 | Settings page    | Done: capture status, FiveM data folder with **Browse…** (Windows folder dialog), start with Windows switch, Log Screenshots card (extract presets: make default, delete), Screenshot Editor card (export folder with Browse…, export presets: make default, delete), logs/screenshots folders, Updates card (automatic checks switch, version + **Check now**) |
@@ -44,7 +46,7 @@ listed on the **Saved Screenshots** page.
 | First-run prompts| Done: FiveM data folder (only if not found; Browse… or type), start with Windows (asked once) |
 | Persistence      | `%AppData%\WorldKit\settings.json` (incl. export folder and presets, last update check, skipped/Later answers), `%AppData%\WorldKit\exports.json` (the export list), `%AppData%\WorldKit\logs\YYYY\MM\*.txt`, `%AppData%\WorldKit\screenshots\*.png`, `%AppData%\WorldKit\diagnostics\` (`app.log`, `crash-*.log`, `update-install.log`); exports wherever the user saves them (default `Pictures\WorldKit`) |
 | Releases         | Done: manual **Release** workflow (`.github/workflows/release.yml`) runs the checks, builds with the typed version and publishes an Inno Setup installer and its `.sha256` under a new `v<version>` tag |
-| Tests            | Animation, chat archive/parser/filter/library/summary, KVS reader, capture service, settings, diagnostics, folder picker setup, screenshot render/chat geometry against Chromium's measures (sizes, row heights, baselines, gamma buckets and curve, fake bold, hyphen breaks)/store (look round trip, older screenshots' row grids)/markup/document edits/hit-testing/backdrop boxes (no side padding, baked backdrop for copying), clipboard bitmap layout (CF_DIBV5), DirectWrite glyph masks (against Chromium's), extract dialog and picture editor (lines, style, chat look, old presets, keys, restyle, undo), number stepper, UI texts (days, durations, counts), filters, chat lines, selection menu placement, icons, gallery layout; compose (transform, hit-testing, resize/rotate incl. rotated, snapping, reorder, canvas resize, history, placement, linear-light blending, exact 1:1 pixels, missing source, all formats, quantizer alpha), exports index (add/list/missing/remove, delete only listed unchanged files), file dialogs (COM setup, extensions), settings presets; update (semver parse/compare, check schedule, Skip/Later, GitHub release parsing and URL checks, download size/hash checks, installer switches, service: dev builds, checks off, manual checks) and update status texts; benchmarks for 4K render/encode |
+| Tests            | Log Generator (chatgen formats and parse-back, line colors, page characters, add/insert/move/remove), stroke (dilation, margins, SA-MP outline, PNG round trip, presets with and without one), animation, chat archive/parser/filter/library/summary, KVS reader, capture service, settings, diagnostics, folder picker setup, screenshot render/chat geometry against Chromium's measures (sizes, row heights, baselines, gamma buckets and curve, fake bold, hyphen breaks)/store (look round trip, older screenshots' row grids)/markup/document edits/hit-testing/backdrop boxes (no side padding, baked backdrop for copying), clipboard bitmap layout (CF_DIBV5), DirectWrite glyph masks (against Chromium's), extract dialog and picture editor (lines, style, chat look, old presets, keys, restyle, undo), number stepper, UI texts (days, durations, counts), filters, chat lines, selection menu placement, icons, gallery layout; compose (transform, hit-testing, resize/rotate incl. rotated, snapping, reorder, canvas resize, history, placement, linear-light blending, exact 1:1 pixels, missing source, all formats, quantizer alpha), exports index (add/list/missing/remove, delete only listed unchanged files), file dialogs (COM setup, extensions), settings presets; update (semver parse/compare, check schedule, Skip/Later, GitHub release parsing and URL checks, download size/hash checks, installer switches, service: dev builds, checks off, manual checks) and update status texts; benchmarks for 4K render/encode |
 
 ## Architecture
 
@@ -59,13 +61,14 @@ main()  (-minimized flag)               cmd/worldkit/main.go
          └─ Shell                       internal/ui/app.go   sidebar | title bar over the page (+ updatePrompt) | prompt
              ├─ Sidebar                 internal/ui/sidebar.go  brand (move area), NavItems, captureCard, Settings
              ├─ titleBar                internal/ui/title_bar.go move area + caption buttons → window.Perform
-             ├─ page: LogsPage | ScreenshotsPage | EditorPage | ExportsPage | SettingsPage
+             ├─ page: LogsPage | ScreenshotsPage | GeneratorPage | EditorPage | ExportsPage | SettingsPage
              │   ├─ LogsPage            internal/ui/logs_page.go  liveCard + sessionRows ──► logViewer
              │   │   ├─ loadSessionEntries: Library.Sessions + Records → chatlog.Summarize (backgroundLoad)
              │   │   └─ logViewer       internal/ui/log_viewer.go logFilters → chatLineList
              │   │       └─ selectionMenu → Extract image → extractDialog (preview via screenshot.Render, edits)
              │   │           → Save image → screenshot.Store.Save(lines, style) (background) → toast → View
              │   ├─ ScreenshotsPage     internal/ui/screenshots_page.go shotCards ──► screenshotView; shotDeletion
+             │   ├─ GeneratorPage       internal/ui/generator_page.go line cards → chatgen.Text → screenshot.Render (preview, Save, Copy); lookControls
              │   ├─ EditorPage          internal/ui/editor_page.go templatePicker ──► workspace
              │   │   ├─ editorDoc       compose.Composition + History, selection, images (imageLoader: decode → 2048 px RGBA → ImageOp)
              │   │   ├─ canvasView      GPU preview (op.Affine per layer), gestures → compose.Moved/Resized/Rotated/Snapped
@@ -117,6 +120,7 @@ Gio is immediate-mode: every frame, `Layout` methods handle input first, then dr
 | `internal/fivem/`                      | Finds FiveM's KVS, copies it, reads the GTA World chat log; MessagePack string decoder |
 | `internal/chatlog/`                    | `Archive` (session files, lock, crash repair), `Parse` (line kinds, midnight rollover), `Library` (list/read sessions), `Filter` (names + kinds), `Characters` (speakers by line count), `Summarize` (counts by kind, time span) |
 | `internal/capture/`                    | Background `Service`: polling loop, data folder changes, `Status` |
+| `internal/chatgen/`                    | Log Generator lines: `Kind` (says … /do, plain), `Channel` (phone, car, radio), `Text` writes a `Line` in the game's chat format |
 | `internal/settings/`                   | `settings.json` load + atomic save                          |
 | `internal/update/`                     | Self-update: `Version` (semver), `Client` (`Latest` from GitHub's API, `Download` with size + SHA-256 checks), `StartInstaller` (silent Inno Setup switches), `IsCheckDue` / `ShouldOffer`, `Service` (background checks, `Offer`, `RemindLater`, `Skip`, `Install`) |
 | `internal/diagnostics/`                | `Start`: `slog` → `app.log`, crash output → `crash-*.log`; `End`/`Close` |
@@ -127,7 +131,7 @@ Gio is immediate-mode: every frame, `Layout` methods handle input first, then dr
 | `internal/exports/`                    | `Index`: `exports.json` list of exports; `List` marks missing/changed files; `Delete` only listed, unchanged files |
 | `internal/atomicfile/`                 | `Write`: temp file + sync + rename, for settings, screenshots, exports |
 | `internal/autostart/`                  | Start with Windows via the HKCU `Run` registry key          |
-| `internal/screenshot/`                 | `Render` (lines + `Style` → `Picture`, the in-game chat as Chromium draws it, backdrop), chat.go (`ChatFont`, `Look`, chat scales, the game's chat CSS as measures: `chatGeometry`), font.go (Arial via DirectWrite, bundled Mukta, fallbacks, caches), glyphs.go (DirectWrite and fake-bold outline rasterizers, Skia's ClearType filter, glyph cache), gamma.go (Skia's per-color coverage tables), shadow.go (the triple text-shadow), `RowBoxes` (boxes of a saved image on its `RowGrid`), layout.go (per-character placement, kerning, wrapping at spaces and hyphens), picture.go (`PositionAt`, `CaretBounds`, `SelectionBounds`, `LineBounds`), `NewLine` / `ParseMarkup` (markup.go), `Document` (editable styled characters; lines.go: `MoveLine`, `SelectedLines`, `CanMergeLines` / `MergeLines`), `Store` (save/list/load/delete in `screenshots\`; `Load` → `SavedImage` with its row grid), pngtext.go (the look in a PNG tEXt chunk; older screenshots' font size) |
+| `internal/screenshot/`                 | `Render` (lines + `Style` → `Picture`, the in-game chat as Chromium draws it, backdrop), chat.go (`ChatFont`, `Look`, chat scales, the game's chat CSS as measures: `chatGeometry`), font.go (Arial via DirectWrite, bundled Mukta, fallbacks, caches; per-font letter spacing), samp.go (the SA-MP look: outline, spacing), stroke.go (`Stroke`, outline by dilating glyph coverage), glyphs.go (DirectWrite and fake-bold outline rasterizers, Skia's ClearType filter, glyph cache), gamma.go (Skia's per-color coverage tables), shadow.go (the triple text-shadow), `RowBoxes` (boxes of a saved image on its `RowGrid`), layout.go (per-character placement, kerning, wrapping at spaces and hyphens), picture.go (`PositionAt`, `CaretBounds`, `SelectionBounds`, `LineBounds`), `NewLine` / `ParseMarkup` (markup.go), `Document` (editable styled characters; lines.go: `MoveLine`, `SelectedLines`, `CanMergeLines` / `MergeLines`), `Store` (save/list/load/delete in `screenshots\`; `Load` → `SavedImage` with its row grid), pngtext.go (the look and stroke in PNG tEXt chunks; older screenshots' font size; `ParseHexColor`/`HexColor`) |
 | `internal/ui/app.go`                   | Event loop (window events, maximize state, HWND), `Shell` (pages, prompts, View link) |
 | `internal/ui/title_bar.go`             | `titleBar`, `moveArea`, caption buttons and glyphs          |
 | `internal/ui/sidebar.go`               | `Sidebar`, `NavItem`, `navRow`, `captureCard` (+ `captureCardTexts`) |
@@ -139,14 +143,17 @@ Gio is immediate-mode: every frame, `Layout` methods handle input first, then dr
 | `internal/ui/selection_menu.go`        | `selectionMenu` (count, Copy, Extract image, ×), `selectionMenuOrigin` |
 | `internal/ui/line_selection.go`        | `lineSelection`: anchor/end range of whole lines (pure logic, tested) |
 | `internal/ui/screenshots_page.go`      | Log Screenshots gallery: `shotCard`, day groups, checkerboard, 1:1 image drawing |
-| `internal/ui/extract_dialog.go`        | `extractDialog`: preview, backdrop, chat font and scale, max width, Italic, color swatches, Default; `layoutOptionRow`, `fittedSize` |
+| `internal/ui/extract_dialog.go`        | `extractDialog`: preview, the look (`lookControls`), Italic, color swatches, Default; `layoutOptionRow`, `fittedSize`, `layoutSwatch` |
+| `internal/ui/look_controls.go`         | `lookControls`: backdrop, chat font and scale, max width, stroke, preset menu and naming; shared by the Extract dialog and the Log Generator |
+| `internal/ui/generator_page.go`        | `GeneratorPage`: line list, preview, Save to Log Screenshots, Copy image, View toast |
+| `internal/ui/generator_lines.go`, `generator_line_card.go` | `generatorLine` (inputs → `chatgen.Line`), `generatorColor`, `generatorShotLines`, `pageCharacters`, add/insert/move/remove helpers (tested); the line card layout |
 | `internal/ui/picture_editor.go`        | `pictureEditor`: select, type and undo on the rendered preview image |
 | `internal/ui/picture_lines.go`         | `pictureEditor` line tools: grips and drag to reorder, Alt+Up/Down, Merge lines |
 | `internal/ui/screenshot_view.go`       | `screenshotView` (detail, backdrop boxes, details card), `backdropColor`, `shotDeletion` (confirm + delete) |
 | `internal/ui/settings_page.go`         | Settings page: `settingsCard`, `settingRow`, `pathRow`      |
 | `internal/ui/export_settings.go`       | Settings' Screenshot Editor card: export folder, presets    |
 | `internal/ui/extract_settings.go`      | Settings' Log Screenshots card: extract presets             |
-| `internal/ui/extract_presets.go`       | Extract dialog presets: apply, save, menu, descriptions     |
+| `internal/ui/extract_presets.go`       | Look presets (`lookControls`): apply, save, menu, descriptions, stroke |
 | `internal/ui/preset_naming.go`         | `presetNaming`: "Save as preset…" link, name field, Save/Cancel |
 | `internal/ui/editor_page.go`           | `EditorPage`: toolbar, workspace, adding images, shortcuts, `confirmPrompt`, `layoutEnabled` |
 | `internal/ui/editor_doc.go`            | `editorDoc`: composition, history, selection, decoded layer images |
@@ -298,6 +305,28 @@ Gio is immediate-mode: every frame, `Layout` methods handle input first, then dr
   The game itself may still blend its browser layer onto the frame differently (a JPEG from
   a player looked slightly heavier than Chromium's own output); that last step needs a
   lossless in-game capture to measure.
+- **SA-MP is a third look, approximated, not measured.** Players asked for the text of
+  **LSRP+**, the old LS-RP (SA-MP) screenshot tool. Its exe (2016, packed with AutoPlay
+  Media Studio) can't be inspected and wasn't run, so `samp.go` draws the classic SA-MP
+  chat as known: Arial Bold through the same DirectWrite path, no letter spacing, a hard
+  1 px black outline, no shadow; sizes, rows and widths are GTA World's so Chat scale and
+  Max width behave alike. Its values are meant to be tuned against LSRP+ PNGs, unlike
+  Arial/Mukta's Chromium measures.
+- **A stroke replaces the shadow, and only on Transparent.** It is WorldKit's own option
+  (the game has none): the row's coverage dilated by a disk, drawn once under the whole row
+  so no run's outline covers another's letters. Without one, rows draw run by run exactly as
+  before, so Chromium-matched output is byte-identical. Margins grow with a stroke wider
+  than the shadow's 2 px reach (`RowGrid` now carries `Left` and `Margin`), and the stroke
+  goes in its own tEXt chunk (`WorldKit:Stroke`) so `WorldKit:Chat` stays readable by
+  older versions. Dark/Light boxes already keep text readable, so the option hides there.
+- **The Log Generator writes the game's own line formats** (`internal/chatgen`), tested to
+  parse back through `chatlog.Parse` as the same kind, volume and target, so a generated
+  image looks like an extracted one. Its look controls are the Extract dialog's
+  (`lookControls`, moved out of the dialog), sharing presets. Its lines aren't saved
+  between launches. Ctrl+C copies the image unless a field has text selected: the page
+  reads it before its fields do (Gio hands a key to the first matching `gtx.Event` call),
+  and skips reading it while any field has a selection, so copying text still works.
+  The /ame format ("> Name action") is a guess to confirm in game.
 - **Arial is read from Windows, not bundled; Mukta is.** Arial's license forbids
   redistribution, but every Windows install has `%WINDIR%\Fonts\arialbd.ttf` and
   `arialbi.ttf`. If they are missing, the bundled Go Bold / Bold Italic are used (drawn from
@@ -523,6 +552,10 @@ graphify explain "Sidebar"
 - Verify capture while FiveM is running (live copy of the KVS) with a real play session.
 - Log viewer: live-update the open session as new lines arrive (today it reads once on open),
   a search box for long character lists, colored tags inside a line (e.g. blue `[INFO]`).
+- SA-MP look: tune `samp.go` (outline, spacing, size, line height) against PNGs saved by
+  LSRP+ (same lines on transparent and black); confirm GTA World's /ame chat format.
+- Log Generator: timestamps, /b and PMs, keep lines between launches, editing on the
+  preview (italic, colors) as in the Extract dialog.
 - Screenshots: measure how the game blends its chat layer onto the frame from a **lossless
   in-game capture** (Arial 60 % and Mukta 75 % over a plain background) and add that last
   step if it differs from Chromium's output; other resolutions than 1080p (the vh-based

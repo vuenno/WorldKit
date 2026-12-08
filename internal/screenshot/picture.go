@@ -8,10 +8,11 @@ import (
 // Picture is a rendered screenshot and where its characters landed, so the text can be
 // selected and edited right on the image. Coordinates are image pixels.
 type Picture struct {
-	Image *image.RGBA
-	Look  Look // the font and chat scale it was drawn with
-	rows  []textRow
-	grid  RowGrid
+	Image  *image.RGBA
+	Look   Look   // the font and chat scale it was drawn with
+	Stroke Stroke // the outline it was drawn with; zero: the soft shadow
+	rows   []textRow
+	grid   RowGrid
 }
 
 // PositionAt returns the caret position nearest to point: the row under it (or the
@@ -26,7 +27,7 @@ func (p *Picture) PositionAt(point image.Point) Position {
 	}
 	row := p.rows[rowIndex]
 	for _, placed := range row.chars {
-		left, right := charEdges(placed)
+		left, right := p.grid.charEdges(placed)
 		if point.X < (left+right)/2 {
 			return Position{Line: row.line, Index: placed.index}
 		}
@@ -65,15 +66,15 @@ func rowEnd(row textRow) Position {
 }
 
 // charEdges are a character's left and right x in the image.
-func charEdges(placed placedChar) (left, right int) {
-	return int(math.Floor(textOriginX + placed.x)), int(math.Ceil(textOriginX + placed.x + placed.advance))
+func (g RowGrid) charEdges(placed placedChar) (left, right int) {
+	return int(math.Floor(g.Left + placed.x)), int(math.Ceil(g.Left + placed.x + placed.advance))
 }
 
 // CaretBounds is the thin box to draw the caret at pos in; false when pos isn't drawn
 // (a stale picture, or a space a line wrapped at).
 func (p *Picture) CaretBounds(pos Position) (image.Rectangle, bool) {
 	for rowIndex, row := range p.rows {
-		x, ok := caretX(row, pos)
+		x, ok := p.grid.caretX(row, pos)
 		if !ok {
 			continue
 		}
@@ -83,15 +84,15 @@ func (p *Picture) CaretBounds(pos Position) (image.Rectangle, bool) {
 	return image.Rectangle{}, false
 }
 
-func caretX(row textRow, pos Position) (int, bool) {
+func (g RowGrid) caretX(row textRow, pos Position) (int, bool) {
 	if row.line != pos.Line {
 		return 0, false
 	}
 	if len(row.chars) == 0 && pos.Index == 0 {
-		return int(math.Floor(textOriginX)), true
+		return int(math.Floor(g.Left)), true
 	}
 	for i, placed := range row.chars {
-		left, right := charEdges(placed)
+		left, right := g.charEdges(placed)
 		isLast := i == len(row.chars)-1
 		switch {
 		case pos.Index == placed.index:
@@ -115,7 +116,7 @@ func (p *Picture) SelectionBounds(sel Selection) []image.Rectangle {
 			if pos.Before(from) || !pos.Before(to) {
 				continue
 			}
-			left, right := charEdges(placed)
+			left, right := p.grid.charEdges(placed)
 			box = box.Union(image.Rect(left, top, right, bottom))
 		}
 		if !box.Empty() {

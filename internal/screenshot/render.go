@@ -25,6 +25,8 @@ type Style struct {
 	// MaxWidthLimit); longer lines wrap to fit. Zero: DefaultWidthLimit, the in-game chat
 	// box's width.
 	WidthLimit int
+	// Stroke outlines the text in place of the soft shadow; zero: the look's own effect.
+	Stroke Stroke
 }
 
 // The width limits a screenshot can be drawn with, in pixels.
@@ -68,15 +70,17 @@ func Render(lines []Line, style Style) (*Picture, error) {
 	}
 	geometry := geometryFor(style.Look)
 	faces := facesFor(geometry.look.Font, geometry.drawPx)
+	stroke := effectiveStroke(style)
+	grid := chatGrid(geometry, reachOf(stroke))
 	widthLimit := ClampWidthLimit(style.WidthLimit)
-	rows := layoutRows(faces, lines, float64(widthLimit-2*marginPx))
-	picture := &Picture{Look: geometry.look, rows: rows, grid: chatGrid(geometry)}
+	rows := layoutRows(faces, lines, float64(widthLimit-2*grid.Margin))
+	picture := &Picture{Look: geometry.look, Stroke: stroke, rows: rows, grid: grid}
 	textRight := 0.0
 	for _, row := range rows {
-		textRight = max(textRight, textOriginX+row.width)
+		textRight = max(textRight, grid.Left+row.width)
 	}
-	width := min(int(math.Ceil(textRight))+marginPx, widthLimit)
-	height := int(math.Ceil(picture.grid.rowTop(len(rows)))) + marginPx
+	width := min(int(math.Ceil(textRight))+grid.Margin, widthLimit)
+	height := int(math.Ceil(grid.rowTop(len(rows)))) + grid.Margin
 	picture.Image = image.NewRGBA(image.Rect(0, 0, width, height))
 	if style.Backdrop.A > 0 {
 		drawBackdrop(picture.Image, rows, picture.grid, style.Backdrop)
@@ -85,28 +89,39 @@ func Render(lines []Line, style Style) (*Picture, error) {
 	baselineOffset := geometry.baselineOffset(ascent, descent)
 	for index, row := range rows {
 		baseline := int(math.Floor(picture.grid.rowTop(index) + baselineOffset + 0.5))
-		if err := drawRow(picture.Image, row, baseline); err != nil {
+		if err := drawRow(picture.Image, row, rowOrigin{x: grid.Left, baseline: baseline}, stroke); err != nil {
 			return nil, err
 		}
 	}
 	return picture, nil
 }
 
-// textOriginX is where each row's text starts: the margin, plus the fraction of a pixel
-// the in-game chat's text starts at.
+// textOriginX is where each row's text starts with the shadow's margin: the margin, plus
+// the fraction of a pixel the in-game chat's text starts at.
 const textOriginX = float64(marginPx) + chatTextLeftFraction
 
 // RowGrid is where a screenshot's rows of text are, in image pixels: the first row's top
 // and every row's height. Rows can start between pixels, as they do in game.
 type RowGrid struct {
 	Top, Height float64
+	Left        float64 // where each row's text starts
 	// Reach is how far the text's shadow (or outline) reaches past its letters.
 	Reach int
+	// Margin is the room from the image's edges to the text.
+	Margin int
 }
 
-// chatGrid is the grid Render draws a look on.
-func chatGrid(geometry chatGeometry) RowGrid {
-	return RowGrid{Top: float64(marginPx) + chatTextTopFraction, Height: geometry.lineHeight, Reach: shadowReachPx}
+// chatGrid is the grid Render draws a look on, with room for ink reaching reach pixels
+// past the letters.
+func chatGrid(geometry chatGeometry, reach int) RowGrid {
+	margin := paddingPx + reach
+	return RowGrid{
+		Top:    float64(margin) + chatTextTopFraction,
+		Height: geometry.lineHeight,
+		Left:   float64(margin) + chatTextLeftFraction,
+		Reach:  reach,
+		Margin: margin,
+	}
 }
 
 func (g RowGrid) rowTop(index int) float64 {
@@ -118,24 +133,61 @@ func (g RowGrid) rowSpan(index int) (top, bottom int) {
 	return int(math.Round(g.rowTop(index))), int(math.Round(g.rowTop(index + 1)))
 }
 
-// drawRow draws a row's text with its baseline at y baseline: run by run (characters of
-// one color and style, as the game's chat puts them in one element), each run's shadow and
-// then its glyphs.
-func drawRow(canvas *image.RGBA, row textRow, baseline int) error {
+// rowOrigin is where a row's text starts (x) and its baseline (y), in image pixels.
+type rowOrigin struct {
+	x        float64
+	baseline int
+}
+
+// glyphRun is the glyphs of a run: characters of one color and style, as the game's chat
+// puts them in one element.
+type glyphRun struct {
+	glyphs []placedGlyph
+	color  color.NRGBA
+}
+
+// drawRow draws a row's text. Without a stroke it goes run by run, each run's shadow and
+// then its glyphs, as Chromium does; with one, the whole row's outline first, so no run's
+// outline covers another run's letters, then every run's glyphs.
+func drawRow(canvas *image.RGBA, row textRow, origin rowOrigin, stroke Stroke) error {
+	runs, err := placeRuns(row, origin)
+	if err != nil {
+		return err
+	}
+	if !stroke.IsSet() {
+		for _, run := range runs {
+			drawShadow(canvas, run.glyphs)
+			drawGlyphs(canvas, run.glyphs, run.color)
+		}
+		return nil
+	}
+	var all []placedGlyph
+	for _, run := range runs {
+		all = append(all, run.glyphs...)
+	}
+	drawStroke(canvas, all, stroke)
+	for _, run := range runs {
+		drawGlyphs(canvas, run.glyphs, run.color)
+	}
+	return nil
+}
+
+// placeRuns splits a row into runs and places each run's glyphs.
+func placeRuns(row textRow, origin rowOrigin) ([]glyphRun, error) {
+	var runs []glyphRun
 	for start := 0; start < len(row.chars); {
 		end := start + 1
 		for end < len(row.chars) && sameRun(row.chars[start].char, row.chars[end].char) {
 			end++
 		}
-		glyphs, err := placeGlyphs(row.chars[start:end], baseline)
+		glyphs, err := placeGlyphs(row.chars[start:end], origin)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		drawShadow(canvas, glyphs)
-		drawGlyphs(canvas, glyphs, row.chars[start].char.Color)
+		runs = append(runs, glyphRun{glyphs: glyphs, color: row.chars[start].char.Color})
 		start = end
 	}
-	return nil
+	return runs, nil
 }
 
 func sameRun(a, b Char) bool {
@@ -144,20 +196,20 @@ func sameRun(a, b Char) bool {
 
 // placeGlyphs draws each character's glyph where it lands: its x rounded to the nearest
 // quarter pixel, as Chromium does.
-func placeGlyphs(chars []placedChar, baseline int) ([]placedGlyph, error) {
+func placeGlyphs(chars []placedChar, origin rowOrigin) ([]placedGlyph, error) {
 	var glyphs []placedGlyph
 	for _, placed := range chars {
 		if placed.face == nil {
 			continue
 		}
-		quarters := int(math.Floor((textOriginX+placed.x)*subpixelSteps + 0.5))
+		quarters := int(math.Floor((origin.x+placed.x)*subpixelSteps + 0.5))
 		penX := floorDiv(quarters, subpixelSteps)
 		mask, err := glyphMask(placed.face, placed.glyph, quarters-penX*subpixelSteps)
 		if err != nil {
 			return nil, fmt.Errorf("draw %q: %w", placed.char.R, err)
 		}
 		if !mask.Rect.Empty() {
-			glyphs = append(glyphs, placedGlyph{mask: mask, origin: image.Pt(penX, baseline)})
+			glyphs = append(glyphs, placedGlyph{mask: mask, origin: image.Pt(penX, origin.baseline)})
 		}
 	}
 	return glyphs, nil
@@ -194,8 +246,8 @@ func drawBackdrop(canvas *image.RGBA, rows []textRow, grid RowGrid, backdrop col
 			continue
 		}
 		top, bottom := grid.rowSpan(index)
-		left := int(math.Floor(textOriginX))
-		right := int(math.Ceil(textOriginX + row.width))
+		left := int(math.Floor(grid.Left))
+		right := int(math.Ceil(grid.Left + row.width))
 		draw.Draw(canvas, image.Rect(left, top, right, bottom), fill, image.Point{}, draw.Src)
 	}
 }
@@ -209,7 +261,7 @@ func RowBoxes(img image.Image, grid RowGrid) []image.Rectangle {
 	for index := 0; ; index++ {
 		top, bottom := grid.rowSpan(index)
 		top, bottom = top+bounds.Min.Y, bottom+bounds.Min.Y
-		if bottom > bounds.Max.Y-marginPx || grid.Height <= 0 {
+		if bottom > bounds.Max.Y-grid.Margin || grid.Height <= 0 {
 			return boxes
 		}
 		left, right, hasInk := inkRange(img, top, bottom)

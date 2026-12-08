@@ -31,18 +31,11 @@ const (
 // first. Editing happens on the preview itself (pictureEditor): select text on the image
 // and pick Italic or a color, or click and type.
 type extractDialog struct {
+	lookControls
 	isOpen     bool
 	isEditing  bool
 	dialog     dialog
 	editor     pictureEditor
-	backdrop   *segmentedControl
-	chatFont   *segmentedControl // screenshot.ChatFonts, in order
-	chatScale  *numberStepper
-	widthLimit *numberStepper
-	settings   SettingsStore // where extract presets are kept
-	presetMenu dropdownMenu
-	presetName string // the preset the choices came from; "" once changed
-	naming     *presetNaming
 	hasOpened  bool
 	save       widget.Clickable
 	copyImage  widget.Clickable
@@ -62,23 +55,12 @@ type extractDialog struct {
 // newExtractDialog creates the dialog; its presets are read from and saved to settings.
 func newExtractDialog(invalidate func(), settings SettingsStore) *extractDialog {
 	return &extractDialog{
-		settings: settings,
-		naming:   newPresetNaming(),
-		dialog:   dialog{width: extractDialogWidth},
-		backdrop: newSegmentedControl(backdropLabels...),
-		chatFont: newSegmentedControl(chatFontLabels()...),
-		chatScale: &numberStepper{
-			value: screenshot.DefaultChatScale,
-			min:   screenshot.MinChatScale, max: screenshot.MaxChatScale, increment: screenshot.ChatScaleStep, unit: "%",
-		},
-		widthLimit: &numberStepper{
-			value: screenshot.DefaultWidthLimit(),
-			min:   screenshot.MinWidthLimit, max: screenshot.MaxWidthLimit, increment: widthLimitStep, unit: "px",
-		},
-		swatches: make([]widget.Clickable, len(textSwatches)),
-		body:     widget.List{List: layout.List{Axis: layout.Vertical}},
-		renderer: newBackgroundLoad[*screenshot.Picture](invalidate),
-		copier:   newImageCopy(invalidate),
+		lookControls: newLookControls(settings),
+		dialog:       dialog{width: extractDialogWidth},
+		swatches:     make([]widget.Clickable, len(textSwatches)),
+		body:         widget.List{List: layout.List{Axis: layout.Vertical}},
+		renderer:     newBackgroundLoad[*screenshot.Picture](invalidate),
+		copier:       newImageCopy(invalidate),
 	}
 }
 
@@ -87,6 +69,7 @@ func newExtractDialog(invalidate func(), settings SettingsStore) *extractDialog 
 // time it comes from the default preset, if one is set in Settings.
 func (d *extractDialog) Open(lines []chatLine) {
 	d.isOpen, d.isEditing, d.errText = true, false, ""
+	d.widthHint = "Longer lines wrap to fit. Use Edit to break lines yourself."
 	d.naming.Reset()
 	if !d.hasOpened {
 		d.hasOpened = true
@@ -103,25 +86,6 @@ func (d *extractDialog) Open(lines []chatLine) {
 // Lines returns what to save: every line with visible text, as edited.
 func (d *extractDialog) Lines() []screenshot.Line {
 	return d.editor.doc.NonEmptyLines()
-}
-
-// Style returns the chosen look: backdrop, chat font and scale, and max width.
-func (d *extractDialog) Style() screenshot.Style {
-	return screenshot.Style{Look: d.look(), Backdrop: backdropColor(d.backdrop.selected), WidthLimit: d.widthLimit.value}
-}
-
-// look is the chosen chat font and scale.
-func (d *extractDialog) look() screenshot.Look {
-	return screenshot.Look{Font: screenshot.ChatFonts[d.chatFont.selected], ChatScale: d.chatScale.value}
-}
-
-// chatFontLabels names the chat fonts for the Font control, in screenshot.ChatFonts order.
-func chatFontLabels() []string {
-	labels := make([]string, len(screenshot.ChatFonts))
-	for i, chatFont := range screenshot.ChatFonts {
-		labels[i] = chatFont.String()
-	}
-	return labels
 }
 
 // renderPreview draws every line, empty ones included, so rows on the picture match the
@@ -153,14 +117,9 @@ func (d *extractDialog) Update(gtx layout.Context) extractOutcome {
 		return extractPending
 	}
 	d.receivePreview()
-	isChanged := d.updatePresets(gtx)
-	isLookChanged := d.backdrop.Update(gtx)
-	isLookChanged = d.chatFont.Update(gtx) || isLookChanged
-	isLookChanged = d.chatScale.Update(gtx) || isLookChanged
-	isLookChanged = d.widthLimit.Update(gtx) || isLookChanged
-	if isLookChanged {
-		d.presetName = "" // the look no longer matches the preset
-		isChanged = true
+	isChanged, err := d.lookControls.Update(gtx)
+	if err != nil {
+		d.errText = errPresetNotSaved
 	}
 	isChanged = d.editor.Update(gtx) || isChanged
 	isChanged = d.updateTools(gtx) || isChanged
@@ -169,13 +128,14 @@ func (d *extractDialog) Update(gtx layout.Context) extractOutcome {
 	}
 	if d.edit.Clicked(gtx) {
 		d.isEditing = true
+		d.widthHint = "Longer lines wrap to fit. Press Enter for a break of your own."
 		d.editor.isEditable = true
 		d.editor.Focus(gtx)
 	}
 	if d.cancel.Clicked(gtx) {
 		d.isOpen = false
 	}
-	isCopyRequested := d.copyShortcutPressed(gtx) // read every frame, so the lines never get it
+	isCopyRequested := copyShortcutPressed(gtx) // read every frame, so the lines never get it
 	if (d.copyImage.Clicked(gtx) || isCopyRequested) && d.canCopy() {
 		d.startCopy()
 	}
@@ -188,7 +148,7 @@ func (d *extractDialog) Update(gtx layout.Context) extractOutcome {
 
 // copyShortcutPressed reports whether Ctrl+C was pressed, whatever has focus: in the
 // dialog it copies the image, never the log lines behind it.
-func (d *extractDialog) copyShortcutPressed(gtx layout.Context) bool {
+func copyShortcutPressed(gtx layout.Context) bool {
 	isPressed := false
 	for {
 		ev, ok := gtx.Event(key.Filter{Name: "C", Required: key.ModShortcut})
@@ -218,9 +178,6 @@ func (d *extractDialog) startCopy() {
 		return picture.Image, nil
 	})
 }
-
-// widthLimitStep is how far one click moves Max width, in image pixels.
-const widthLimitStep = 50
 
 // updateTools applies Italic, a color, Default or Merge lines to the editor's selection.
 func (d *extractDialog) updateTools(gtx layout.Context) bool {
@@ -284,21 +241,15 @@ func (d *extractDialog) Layout(gtx layout.Context, theme *material.Theme) {
 	})
 }
 
-// Body rows: the tools while editing, the preview, then the look: preset, background, chat
-// font and scale, max width, and Save as preset.
+// Body rows: the tools while editing, the preview, then the look's rows (lookControls).
 const (
 	extractRowTools = iota
 	extractRowPreview
-	extractRowPreset
-	extractRowBackdrop
-	extractRowChatFont
-	extractRowChatScale
-	extractRowWidthLimit
-	extractRowPresetNaming
+	extractRowLook // the first of lookRowCount
 )
 
 func (d *extractDialog) layoutBody(gtx layout.Context, theme *material.Theme) layout.Dimensions {
-	return styledList(theme, &d.body).Layout(gtx, extractRowPresetNaming+1, func(gtx layout.Context, index int) layout.Dimensions {
+	return styledList(theme, &d.body).Layout(gtx, extractRowLook+lookRowCount, func(gtx layout.Context, index int) layout.Dimensions {
 		switch index {
 		case extractRowTools:
 			if !d.isEditing {
@@ -309,38 +260,10 @@ func (d *extractDialog) layoutBody(gtx layout.Context, theme *material.Theme) la
 			})
 		case extractRowPreview:
 			return d.layoutPreview(gtx, theme)
-		case extractRowPreset:
-			return d.layoutPresetRow(gtx, theme)
-		case extractRowBackdrop:
-			return layout.Inset{Top: spacingMedium}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layoutOptionRow(gtx, theme, "Background", d.backdrop.Layout, "Dark and Light put a box behind each line.")
-			})
-		case extractRowChatFont:
-			return layout.Inset{Top: spacingSmall}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layoutOptionRow(gtx, theme, "Font", d.chatFont.Layout, "The font your chat is set to in game.")
-			})
-		case extractRowChatScale:
-			return layout.Inset{Top: spacingSmall}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layoutOptionRow(gtx, theme, "Chat scale", d.chatScale.Layout, "Your in-game Chat scale. Bigger text makes a bigger image.")
-			})
-		case extractRowWidthLimit:
-			return layout.Inset{Top: spacingSmall}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return layoutOptionRow(gtx, theme, "Max width", d.widthLimit.Layout, d.widthLimitHint())
-			})
 		default:
-			return layout.Inset{Top: spacingMedium}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-				return d.naming.Layout(gtx, theme)
-			})
+			return d.layoutRow(gtx, theme, index-extractRowLook)
 		}
 	})
-}
-
-// widthLimitHint explains Max width, and how to break lines by hand while editing.
-func (d *extractDialog) widthLimitHint() string {
-	if d.isEditing {
-		return "Longer lines wrap to fit. Press Enter for a break of your own."
-	}
-	return "Longer lines wrap to fit. Use Edit to break lines yourself."
 }
 
 // layoutPreview draws the picture editor on a checkerboard, as the image will be saved.
@@ -416,7 +339,9 @@ func (d *extractDialog) layoutTools(gtx layout.Context, theme *material.Theme) l
 	}
 	for i := range d.swatches {
 		children = append(children,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return layoutSwatch(gtx, &d.swatches[i], textSwatches[i]) }),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layoutSwatch(gtx, &d.swatches[i], textSwatches[i], false)
+			}),
 			layout.Rigid(layout.Spacer{Width: spacingTiny}.Layout),
 		)
 	}
@@ -442,12 +367,13 @@ func (d *extractDialog) layoutTools(gtx layout.Context, theme *material.Theme) l
 	)
 }
 
-// layoutSwatch draws a color dot that applies its color when clicked, ringed on hover.
-func layoutSwatch(gtx layout.Context, click *widget.Clickable, c color.NRGBA) layout.Dimensions {
+// layoutSwatch draws a color dot that applies its color when clicked, ringed on hover and
+// while it is the chosen one.
+func layoutSwatch(gtx layout.Context, click *widget.Clickable, c color.NRGBA, isSelected bool) layout.Dimensions {
 	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		side := gtx.Dp(swatchSize)
 		bounds := image.Rect(0, 0, side, side)
-		if click.Hovered() {
+		if click.Hovered() || isSelected {
 			paint.FillShape(gtx.Ops, colorTextPrimary, clip.Ellipse(bounds).Op(gtx.Ops))
 		}
 		paint.FillShape(gtx.Ops, c, clip.Ellipse(bounds.Inset(gtx.Dp(swatchRingWidth))).Op(gtx.Ops))

@@ -59,13 +59,17 @@ type ExportPreset struct {
 type ExtractPreset struct {
 	Name      string `json:"name"`
 	Backdrop  string `json:"backdrop"`            // "transparent", "dark" or "light"
-	ChatFont  string `json:"chatFont,omitempty"`  // "Arial" or "Mukta"; empty: Arial
+	ChatFont  string `json:"chatFont,omitempty"`  // "Arial", "Mukta" or "SA-MP"; empty: Arial
 	ChatScale int    `json:"chatScale,omitempty"` // percent; zero: from FontSize, or the default
 	// FontSize is what presets saved before chat scales recorded instead: the font size in
 	// pixels. It is only read, to pick the nearest chat scale.
 	FontSize int `json:"fontSize,omitempty"`
 	// WidthLimit is the image's max width in pixels; zero: the in-game chat's width.
 	WidthLimit int `json:"widthLimit,omitempty"`
+	// StrokeWidth is the outline around the text in pixels, on a transparent background;
+	// zero: none (the soft shadow). StrokeColor is its color, "#RRGGBB".
+	StrokeWidth int    `json:"strokeWidth,omitempty"`
+	StrokeColor string `json:"strokeColor,omitempty"`
 }
 
 func (p ExportPreset) presetName() string  { return p.Name }

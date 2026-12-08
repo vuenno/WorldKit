@@ -230,7 +230,7 @@ func TestStoreKeepsLook(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if want := chatGrid(geometryFor(look)); saved.Grid != want {
+	if want := chatGrid(geometryFor(look), shadowReachPx); saved.Grid != want {
 		t.Errorf("loaded grid = %+v, want %+v", saved.Grid, want)
 	}
 }

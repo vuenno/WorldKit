@@ -166,6 +166,8 @@ Spacing follows a 4 dp grid: `spacingTiny` 4, `spacingSmall` 8, `spacingMedium` 
 | `lineGripWidth`         | 20 dp  | Grip margin left of an edited preview |
 | `dropIndicatorHeight`   | 2 dp   | Where a dragged line will land        |
 | `optionLabelWidth`      | 88 dp  | Label column of the Extract dialog's options |
+| `generatorKindWidth`    | 132 dp | The Log Generator's kind menu (fits "Says [lower]") |
+| `generatorLinesWeight`  | 0.45   | Share of the Log Generator's width its lines take |
 | `stepperValueWidth`     | 52 dp  | The value between a number stepper's − and + |
 | `inspectorWidth`        | 216 dp | The editor's right panel (inspector, layers): compact, like a design tool's |
 | `panelControlHeight`    | 24 dp  | Fields, compact segments, icon and text buttons in that panel |
@@ -226,7 +228,9 @@ Line icons on a 24-unit grid with 1.8-unit rounded strokes (`strokeIcon`,
 - **Dialog** (`dialog`): `colorScrim` over the window, centered card ≤ `dialogWidth` (or
   its `width`): screen title, secondary body text, 24 dp, controls (primary/danger first).
 - **Color swatch** (`layoutSwatch`): a 22 dp dot in its color; hovered, a 2 dp
-  `colorTextPrimary` ring. Clicking applies the color; swatches have no selected state.
+  `colorTextPrimary` ring. Clicking applies the color. Swatches that pick a setting (the
+  stroke's color, a Plain text line's color) keep the ring on the chosen one; the
+  Extract dialog's text tools have no selected state.
 - **Number field** (`numberField`, `inputs.go`): one number edited in place, 32 dp, the input
   look with `radiusMenu`, a tertiary prefix ("X", "W") and unit ("px", "°", "%"), the value in
   13 sp Geist Mono; orange outline while focused. Enter or clicking away commits; anything
@@ -262,8 +266,9 @@ Fixed on the left, full height, `colorSidebar`, 1 dp `colorDivider` on its right
   panel icon) at the right. Collapsed, only the collapse button shows.
 - **Main destinations**, 4 dp apart, in two groups split by a 1 dp `colorDivider` line
   (12 dp side insets; a destination with `StartsGroup`): making chat images — **Logs** (file
-  icon), **Log Screenshots** (image icon) — then using them — **Screenshot Editor** (layers
-  icon), **Saved Screenshots** (images icon).
+  icon), **Log Screenshots** (image icon), **Log Generator** (chat-bubble-with-plus icon,
+  `iconChatPlus`) — then using them — **Screenshot Editor** (layers icon), **Saved
+  Screenshots** (images icon).
 - **Badge**: a `navBadgeSize` (6 dp) orange dot on a nav icon's top-right corner means work
   in progress on that page (the editor has layers). Visible collapsed too.
 - **Capture card** at the bottom: status dot + title ("Capturing", "Watching", "Retrying…",
@@ -341,21 +346,29 @@ up to `extractDialogWidth` (720 dp) over the log viewer.
   Home/End (Shift extends) and Ctrl+Z work as in a text field.
 - 12 dp below: "Background" + segmented **Transparent · Dark · Light** + caption "Dark and
   Light put a box behind each line." (one line).
-- 8 dp below: "Font" + segmented **Arial · Mukta** + caption "The font your chat is set
-  to in game." Option labels sit in an `optionLabelWidth` column so the controls line up.
+- 8 dp below: "Font" + segmented **Arial · Mukta · SA-MP** + caption "Your chat font in
+  game, or SA-MP's outlined look." Option labels sit in an `optionLabelWidth` column so the
+  controls line up.
 - 8 dp below: "Chat scale" + number stepper **− 100 % +** (50–150 %, steps of 5) + caption
   "Your in-game Chat scale. Bigger text makes a bigger image."
 - 8 dp below: "Max width" + number stepper **− 772 px +** (200–1800 px, steps of 50 landing
   on round values; default the in-game chat width at any scale) + caption "Longer lines
   wrap to fit. Use Edit to break lines yourself." (while editing: "… Press Enter for a
   break of your own."). All choices stay for the next extract.
+- 8 dp below, only on **Transparent**: "Stroke" + a switch + caption "An outline around
+  the text, in place of the shadow." Turned on, the caption gives way to a number stepper
+  **− 2 px +** (1–4 px) beside the switch and, 8 dp below, the stroke's color swatches
+  (`strokeSwatches`: black, white, then chat colors; the chosen one ringed). Dark and Light
+  hide the row and draw no stroke.
+- These option rows are `lookControls` (`internal/ui/look_controls.go`), shared with the
+  Log Generator.
 - **Presets** (once any is saved): a "Preset" row above Background with a dropdown of the
   saved looks (name, "Arial 60%"; "Custom" once a choice changes) and caption "A saved
-  background, chat font, scale and width." The first Extract in a log starts with the
-  default preset from Settings. 12 dp below Max width: **Save as preset…**
-  (`presetNaming`, as in the export dialog) saves background, chat font and scale, and
-  max width; the in-game width is saved as "in-game width". Suggested names and Settings
-  rows read "Dark · Arial 60% · max 500 px".
+  background, chat font, scale, width and stroke." The first Extract in a log starts with
+  the default preset from Settings. 12 dp below the last option: **Save as preset…**
+  (`presetNaming`, as in the export dialog) saves background, chat font and scale, max
+  width and stroke; the in-game width is saved as "in-game width". Suggested names and
+  Settings rows read "Dark · Arial 60% · max 500 px" (", stroke 2 px" when it has one).
 - The body scrolls; the buttons stay in view 24 dp below it: primary **Save image** (image
   icon), secondary **Copy image** (copy icon; disabled while copying or with no text),
   secondary **Edit** (pencil icon; hidden once editing), secondary **Cancel**. Copy image
@@ -367,6 +380,41 @@ up to `extractDialogWidth` (720 dp) over the log viewer.
   and "Name says: " and follow after a space ("X says: A." + "X says: B." → "X says: A.
   B."). Moving and merging are undone with Ctrl+Z like any edit.
 
+## Log Generator page
+
+Write chat lines from scratch and get them as a chat image (`GeneratorPage`,
+`internal/ui/generator_page.go`), drawn exactly as extracted lines are.
+
+- Header: "Log Generator" + "Write chat lines and get them as an in-game chat image."
+- Body: two columns 24 dp apart, lines on the left (`generatorLinesWeight`, 45 %), the image
+  on the right; each scrolls on its own.
+- **Line card** (`colorSurface`, `colorBorder`, `radiusCard`, 12 dp padding, 12 dp apart):
+  - Row 1: the kind dropdown (`generatorKindWidth`): **Says · Shouts · Whispers · Says
+    [low] · Says [lower] · /me · /my · /ame · /do · Plain text**; then (hidden for Plain
+    text) the character menu, a compact people-icon + chevron button
+    (`dropdownMenu.LayoutIconButton`; disabled until a name is typed) listing every
+    character already on the page, once each, in order of first use, which fills in the
+    name; and the "Character (optional)" field.
+  - Speech only, 8 dp below: a "Said to (optional)" field and segmented **None · Phone ·
+    Car · Radio**.
+  - Plain text only, 8 dp below: the text color swatches (`textSwatches`, chosen one ringed).
+  - 8 dp below: the text field (36 dp), its hint naming what to type for the kind, then
+    ghost icon buttons (32 dp): **+** (a new line right below, same kind and character,
+    focused), up, down (disabled at the ends), × (on the only line it empties it).
+- Under the last card: secondary **Add line** (plus icon); the new line takes the last
+  line's kind and character, and gets focus.
+- Lines read as the game writes them ("John Doe says (to Jane Roe): …", "* John Doe
+  waves.", "* … (( John Doe ))*", "> John Doe nods." for /ame); with no character, only
+  the text (with `* ` for /me, /my and /do). Colors are the chat colors of `chatLineColor`;
+  markup (`/italic/`, `*action*`) works. Lines without text are left out.
+- Right column: the preview (as in the Extract dialog; "Type a line to see it here." with
+  no text), then 12 dp below primary **Save to Log Screenshots** (image icon; toast
+  "Screenshot saved · View", View opens it on the Log Screenshots page) and secondary
+  **Copy image** (copy icon), then the look's option rows (`lookControls`, the Extract
+  dialog's, sharing its presets; the default preset applies when the app starts).
+  **Ctrl+C** copies the image (toast "Image copied to clipboard"), unless text is
+  selected in one of the page's fields: then it copies that text.
+
 ## Chat screenshots (extracted images)
 
 What Extract image writes: a PNG players lay over game screenshots, drawn as GTA World's
@@ -377,7 +425,10 @@ values (not dp/sp) because they describe the file, not the UI; they live in
 - Font: the player's chat font. **Arial**: Arial Bold from `%WINDIR%\Fonts\arialbd.ttf`
   (italic: Arial Bold Italic, `arialbi.ttf`), drawn with DirectWrite; bundled Go Bold / Go
   Bold Italic if those fail. **Mukta**: the bundled Mukta Regular with Chromium's fake bold
-  (fake italic: a 0.25 slant); characters it lacks come from Arial.
+  (fake italic: a 0.25 slant); characters it lacks come from Arial. **SA-MP** (the old
+  SA-MP servers' chat, as the LSRP+ tool draws it; `samp.go`, an approximation not yet measured):
+  Arial Bold as above, no letter spacing, a hard 1 px black outline and no shadow; sizes,
+  rows and widths are the other fonts'.
 - Size: **chat scale** × 16.74 px (`1.55vh`), drawn at that size truncated to hundredths
   (Arial 60 % → 10.04 px, Mukta 75 % → 12.55 px); 0.4 px letter spacing. Rows are that size
   plus 3.348 px tall (rounded to 1/64 px), so they start between pixels as in game; the
@@ -387,6 +438,12 @@ values (not dp/sp) because they describe the file, not the UI; they live in
 - Shadow: the chat's `text-shadow: 0 0 0.18vh #000` three times — each run of text's glyphs
   in black, softly blurred (a 5-tap kernel: 0.044, 0.210, 0.492, 0.210, 0.044, both ways),
   stacked three times, drawn under that run. It reaches 2 px past the glyphs.
+- **Stroke** (`stroke.go`; Transparent only, chosen in the dialog): a solid outline 1–4 px
+  wide in the chosen color, drawn **instead of** the shadow: the row's glyph coverage
+  grown by a disk of that radius (+0.5 px, so 1 px covers all eight neighbors), drawn
+  under the whole row, then the text on top. A chosen stroke replaces SA-MP's own
+  outline. Margins grow to 5 px + the stroke when it reaches past the shadow's 2 px, and
+  the PNG records it (tEXt `WorldKit:Stroke`, e.g. "3 #000000") so rows are found again.
 - **Max width** (200–1800 px, default **772 px**: the in-game chat's 758 px of text plus
   the 7 px margins) caps the image: lines wrap at spaces and after a hyphen between
   letters, and a word longer than the limit breaks between characters, so the image is

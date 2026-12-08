@@ -62,6 +62,7 @@ const (
 	iconAlert        strokeIcon = "M12 3 L22 20 H2 Z M12 9 V14 M12 17 V17.5"
 	iconGrip         strokeIcon = "O 9 6 0.6 O 15 6 0.6 O 9 12 0.6 O 15 12 0.6 O 9 18 0.6 O 15 18 0.6"
 	iconMerge        strokeIcon = "M6 3 V8 L12 14 V21 M18 3 V8 L12 14"
+	iconChatPlus     strokeIcon = "M4 5 Q4 3 6 3 H18 Q20 3 20 5 V15 Q20 17 18 17 H9 L4 21 Z M12 7 V13 M9 10 H15"
 )
 
 // iconStrokeWidth is the stroke width on the 24-unit grid.
