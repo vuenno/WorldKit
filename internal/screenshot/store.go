@@ -82,7 +82,7 @@ func (s *Store) freePath(saved time.Time) (string, error) {
 // writePNG encodes picture and writes it atomically, so a crash never leaves a
 // half-written screenshot under its final name.
 func writePNG(path string, picture *Picture) error {
-	data, err := encodePNG(picture.Image, picture.Look)
+	data, err := encodePNG(picture.Image, picture.Look, picture.Stroke)
 	if err != nil {
 		return fmt.Errorf("encode screenshot %q: %w", path, err)
 	}

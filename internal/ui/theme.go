@@ -66,6 +66,17 @@ var textSwatches = []color.NRGBA{
 	colorChatRed, colorChatGreen, colorChatBlue, colorChatCyan, colorChatPink,
 }
 
+// generatorLinesWeight is the share of the Log Generator's width its lines take; the
+// image and its options get the rest.
+const generatorLinesWeight = 0.45
+
+// strokeSwatches are the colors a chat image's stroke can take, black (the classic
+// outline) first, then white and the chat's own colors.
+var strokeSwatches = []color.NRGBA{
+	rgb(0x000000), rgb(0xFFFFFF), colorChatEmote, colorChatWhisper, colorChatPM,
+	colorChatRed, colorChatGreen, colorChatBlue, colorChatCyan, colorChatPink,
+}
+
 // Screenshot backdrops: a checkerboard says "transparent" at a glance. Dark and Light are
 // boxes behind each row of text, in the saved PNG and in previews; dark is the Chatlog
 // Magician's black.
@@ -166,7 +177,8 @@ const (
 	checkerSquare           = unit.Dp(8)
 
 	extractDialogWidth = unit.Dp(720)
-	optionLabelWidth   = unit.Dp(88) // "Background", "Font size": lines up the controls after them
+	optionLabelWidth   = unit.Dp(88)  // "Background", "Font size": lines up the controls after them
+	generatorKindWidth = unit.Dp(132) // the Log Generator's kind menu: fits "Says [lower]"
 	swatchSize         = unit.Dp(22)
 	swatchRingWidth    = unit.Dp(2) // the ring around a hovered color swatch
 	caretWidth         = unit.Dp(1) // the caret when editing text on a screenshot preview

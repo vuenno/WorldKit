@@ -123,7 +123,7 @@ func placeRow(faces faceSet, chars []Char, indices []int, line int) textRow {
 		placed := placedChar{char: char, index: index, x: x}
 		if face, glyph, ok := faces.of(char.IsItalic).lookup(char.R); ok {
 			placed.face, placed.glyph = face, glyph
-			placed.advance = face.advance(glyph) + chatLetterSpacingPx
+			placed.advance = face.advance(glyph) + faces.letterSpacing
 			if i > 0 && row.chars[i-1].face == face {
 				kern := face.kern(row.chars[i-1].glyph, glyph)
 				row.chars[i-1].advance += kern

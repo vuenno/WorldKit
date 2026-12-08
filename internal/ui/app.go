@@ -47,6 +47,7 @@ type Shell struct {
 	services        Services
 	logsItem        *NavItem
 	screenshotsItem *NavItem
+	generatorItem   *NavItem
 	editorItem      *NavItem
 	exportsItem     *NavItem
 	settingsItem    *NavItem
@@ -55,6 +56,7 @@ type Shell struct {
 	titleBar        *titleBar
 	logsPage        *LogsPage
 	screenshotsPage *ScreenshotsPage
+	generatorPage   *GeneratorPage
 	editorPage      *EditorPage
 	exportsPage     *ExportsPage
 	settingsPage    *SettingsPage
@@ -70,6 +72,7 @@ type Shell struct {
 func NewShell(services Services, invalidate func(), perform func(system.Action)) *Shell {
 	logsItem := NewNavItem("Logs", iconFileText)
 	screenshotsItem := NewNavItem("Log Screenshots", iconImage)
+	generatorItem := NewNavItem("Log Generator", iconChatPlus)
 	editorItem := NewNavItem("Screenshot Editor", iconLayers)
 	editorItem.StartsGroup = true // making chat images above, using them below
 	exportsItem := NewNavItem("Saved Screenshots", iconImages)
@@ -77,11 +80,12 @@ func NewShell(services Services, invalidate func(), perform func(system.Action))
 	settingsPage := NewSettingsPage(invalidate)
 	settingsPage.SyncStartupSwitch(services.Startup)
 	settingsPage.SyncUpdateSwitch(services.Settings)
-	mainItems := []*NavItem{logsItem, screenshotsItem, editorItem, exportsItem}
+	mainItems := []*NavItem{logsItem, screenshotsItem, generatorItem, editorItem, exportsItem}
 	return &Shell{
 		services:        services,
 		logsItem:        logsItem,
 		screenshotsItem: screenshotsItem,
+		generatorItem:   generatorItem,
 		editorItem:      editorItem,
 		exportsItem:     exportsItem,
 		settingsItem:    settingsItem,
@@ -89,6 +93,7 @@ func NewShell(services Services, invalidate func(), perform func(system.Action))
 		titleBar:        &titleBar{perform: perform},
 		logsPage:        NewLogsPage(invalidate),
 		screenshotsPage: NewScreenshotsPage(invalidate),
+		generatorPage:   NewGeneratorPage(invalidate, services.Settings),
 		editorPage:      NewEditorPage(invalidate),
 		exportsPage:     NewExportsPage(invalidate),
 		settingsPage:    settingsPage,
@@ -133,18 +138,23 @@ func (s *Shell) Layout(gtx layout.Context, theme *material.Theme) layout.Dimensi
 	return dims
 }
 
-// followViewShotLink opens a screenshot in Log Screenshots when the log viewer's
-// "Screenshot saved · View" toast is clicked.
+// followViewShotLink opens a screenshot in Log Screenshots when the log viewer's or the
+// Log Generator's "Screenshot saved · View" toast is clicked.
 func (s *Shell) followViewShotLink(gtx layout.Context) {
-	viewer := s.logsPage.Viewer()
-	if viewer == nil {
-		return
+	if viewer := s.logsPage.Viewer(); viewer != nil {
+		if path, ok := viewer.ViewShotClicked(gtx); ok {
+			s.openShot(path)
+		}
 	}
-	if path, ok := viewer.ViewShotClicked(gtx); ok {
-		s.sidebar.Select(s.screenshotsItem)
-		s.shownItem = s.screenshotsItem
-		s.screenshotsPage.Open(s.services.Screenshots, path)
+	if path, ok := s.generatorPage.ViewShotClicked(gtx); ok {
+		s.openShot(path)
 	}
+}
+
+func (s *Shell) openShot(path string) {
+	s.sidebar.Select(s.screenshotsItem)
+	s.shownItem = s.screenshotsItem
+	s.screenshotsPage.Open(s.services.Screenshots, path)
 }
 
 func (s *Shell) layoutPage(gtx layout.Context, theme *material.Theme) layout.Dimensions {
@@ -158,6 +168,8 @@ func (s *Shell) layoutPage(gtx layout.Context, theme *material.Theme) layout.Dim
 		return s.settingsPage.Layout(gtx, theme, s.services)
 	case s.screenshotsItem:
 		return s.screenshotsPage.Layout(gtx, theme, s.services)
+	case s.generatorItem:
+		return s.generatorPage.Layout(gtx, theme, s.services)
 	case s.editorItem:
 		return s.editorPage.Layout(gtx, theme, s.services)
 	case s.exportsItem:

@@ -28,56 +28,80 @@ func backdropIndex(name string) int {
 	return backdropTransparent
 }
 
+// errPresetNotSaved is what the dialogs show when a preset can't be written.
+const errPresetNotSaved = "Couldn't save the preset."
+
 // updatePresets applies a preset picked from the menu and saves the current look as one,
 // and reports whether the look changed.
-func (d *extractDialog) updatePresets(gtx layout.Context) bool {
-	presets := d.settings.Get().ExtractPresets
+func (c *lookControls) updatePresets(gtx layout.Context) (bool, error) {
+	presets := c.settings.Get().ExtractPresets
 	isChanged := false
-	if index, ok := d.presetMenu.Update(gtx, len(presets)); ok {
-		d.applyPreset(presets[index])
+	if index, ok := c.presetMenu.Update(gtx, len(presets)); ok {
+		c.applyPreset(presets[index])
 		isChanged = true
 	}
-	name, ok := d.naming.Update(gtx, extractPresetSuggestion(d.currentPreset("")))
+	name, ok := c.naming.Update(gtx, extractPresetSuggestion(c.currentPreset("")))
 	if !ok {
-		return isChanged
+		return isChanged, nil
 	}
-	preset := d.currentPreset(name)
-	if err := d.settings.Update(func(s *settings.Settings) { s.SaveExtractPreset(preset) }); err != nil {
+	preset := c.currentPreset(name)
+	if err := c.settings.Update(func(s *settings.Settings) { s.SaveExtractPreset(preset) }); err != nil {
 		slog.Error("save extract preset", "error", err)
-		d.errText = "Couldn't save the preset."
-		return isChanged
+		return isChanged, err
 	}
-	d.presetName = name
-	d.naming.Saved(name)
-	return isChanged
+	c.presetName = name
+	c.naming.Saved(name)
+	return isChanged, nil
 }
 
-// currentPreset is the dialog's look as a preset called name. The in-game width is saved
-// as zero, so the preset keeps meaning "as in game".
-func (d *extractDialog) currentPreset(name string) settings.ExtractPreset {
-	look := d.look()
-	preset := settings.ExtractPreset{Name: name, Backdrop: backdropNames[d.backdrop.selected], ChatFont: look.Font.String(), ChatScale: look.ChatScale}
-	if d.widthLimit.value != screenshot.DefaultWidthLimit() {
-		preset.WidthLimit = d.widthLimit.value
+// currentPreset is the look as a preset called name. The in-game width is saved as zero,
+// so the preset keeps meaning "as in game".
+func (c *lookControls) currentPreset(name string) settings.ExtractPreset {
+	look := c.look()
+	preset := settings.ExtractPreset{Name: name, Backdrop: backdropNames[c.backdrop.selected], ChatFont: look.Font.String(), ChatScale: look.ChatScale}
+	if c.widthLimit.value != screenshot.DefaultWidthLimit() {
+		preset.WidthLimit = c.widthLimit.value
+	}
+	if stroke := c.stroke(); stroke.IsSet() {
+		preset.StrokeWidth, preset.StrokeColor = stroke.Width, screenshot.HexColor(stroke.Color)
 	}
 	return preset
 }
 
 // applyPresetNamed applies the saved preset called name, if there is one.
-func (d *extractDialog) applyPresetNamed(name string) {
-	if preset, ok := d.settings.Get().ExtractPreset(name); ok {
-		d.applyPreset(preset)
+func (c *lookControls) applyPresetNamed(name string) {
+	if preset, ok := c.settings.Get().ExtractPreset(name); ok {
+		c.applyPreset(preset)
 	}
 }
 
-// applyPreset sets the background, chat font and scale, and max width from preset.
-func (d *extractDialog) applyPreset(preset settings.ExtractPreset) {
+// applyPreset sets the background, chat font and scale, max width and stroke from preset.
+func (c *lookControls) applyPreset(preset settings.ExtractPreset) {
 	look := presetLook(preset)
-	d.backdrop.selected = backdropIndex(preset.Backdrop)
-	d.chatFont.selected = chatFontIndex(look.Font)
-	d.chatScale.value = look.ChatScale
-	d.widthLimit.value = screenshot.ClampWidthLimit(preset.WidthLimit)
-	d.presetName = preset.Name
+	c.backdrop.selected = backdropIndex(preset.Backdrop)
+	c.chatFont.selected = chatFontIndex(look.Font)
+	c.chatScale.value = look.ChatScale
+	c.widthLimit.value = screenshot.ClampWidthLimit(preset.WidthLimit)
+	stroke := presetStroke(preset)
+	c.hasStroke.value.Value = stroke.IsSet()
+	if stroke.IsSet() {
+		c.strokeWidth.value, c.strokeColor = stroke.Width, stroke.Color
+	}
+	c.presetName = preset.Name
+}
+
+// presetStroke is a preset's stroke; presets saved before strokes have none. An unreadable
+// color is black.
+func presetStroke(preset settings.ExtractPreset) screenshot.Stroke {
+	width := screenshot.ClampStrokeWidth(preset.StrokeWidth)
+	if width == 0 {
+		return screenshot.Stroke{}
+	}
+	c, ok := screenshot.ParseHexColor(preset.StrokeColor)
+	if !ok {
+		c = strokeSwatches[0]
+	}
+	return screenshot.Stroke{Width: width, Color: c}
 }
 
 // presetLook is a preset's chat font and scale. A preset saved before chat scales has a
@@ -105,22 +129,29 @@ func extractPresetSuggestion(preset settings.ExtractPreset) string {
 	if preset.WidthLimit > 0 {
 		name += fmt.Sprintf(" · %d wide", preset.WidthLimit)
 	}
+	if stroke := presetStroke(preset); stroke.IsSet() {
+		name += fmt.Sprintf(" · %d px stroke", stroke.Width)
+	}
 	return name
 }
 
 // describeExtractPreset sums up a preset for Settings and the menu:
-// "Dark · Arial 60% · max 500 px".
+// "Dark · Arial 60% · max 500 px", plus ", stroke 2 px" when it has one.
 func describeExtractPreset(preset settings.ExtractPreset) string {
 	width := "in-game width"
 	if preset.WidthLimit > 0 {
 		width = fmt.Sprintf("max %d px", preset.WidthLimit)
 	}
-	return fmt.Sprintf("%s · %s · %s", backdropLabels[backdropIndex(preset.Backdrop)], presetLook(preset), width)
+	description := fmt.Sprintf("%s · %s · %s", backdropLabels[backdropIndex(preset.Backdrop)], presetLook(preset), width)
+	if stroke := presetStroke(preset); stroke.IsSet() {
+		description += fmt.Sprintf(", stroke %d px", stroke.Width)
+	}
+	return description
 }
 
-// layoutPresetRow is the Preset dropdown, shown once any extract preset is saved.
-func (d *extractDialog) layoutPresetRow(gtx layout.Context, theme *material.Theme) layout.Dimensions {
-	presets := d.settings.Get().ExtractPresets
+// layoutPresetMenuRow is the Preset dropdown, shown once any extract preset is saved.
+func (c *lookControls) layoutPresetMenuRow(gtx layout.Context, theme *material.Theme) layout.Dimensions {
+	presets := c.settings.Get().ExtractPresets
 	if len(presets) == 0 {
 		return layout.Dimensions{}
 	}
@@ -128,13 +159,13 @@ func (d *extractDialog) layoutPresetRow(gtx layout.Context, theme *material.Them
 	for i, preset := range presets {
 		items[i] = menuItem{label: preset.Name, detail: presetLook(preset).String()}
 	}
-	label := d.presetName
+	label := c.presetName
 	if label == "" {
 		label = customPresetLabel
 	}
 	return layout.Inset{Top: spacingMedium}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layoutOptionRow(gtx, theme, "Preset", func(gtx layout.Context, theme *material.Theme) layout.Dimensions {
-			return d.presetMenu.LayoutButton(gtx, theme, label, false, items)
-		}, "A saved background, chat font, scale and width.")
+			return c.presetMenu.LayoutButton(gtx, theme, label, false, items)
+		}, "A saved background, chat font, scale, width and stroke.")
 	})
 }

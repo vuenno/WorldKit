@@ -6,31 +6,40 @@ import (
 	"strings"
 )
 
-// ChatFont is the font GTA World's chat is set to; players pick it in the game's settings.
+// ChatFont is the font a screenshot's chat is drawn in: GTA World's two (players pick one
+// in the game's settings) or SA-MP, the older SA-MP servers' chat look (see samp.go).
 type ChatFont int
 
 // The chat fonts WorldKit can draw.
 const (
 	FontArial ChatFont = iota
 	FontMukta
+	FontSAMP
 )
 
 // ChatFonts lists every chat font, in the order the editor shows them.
-var ChatFonts = []ChatFont{FontArial, FontMukta}
+var ChatFonts = []ChatFont{FontArial, FontMukta, FontSAMP}
 
-// String returns the font's name as the game shows it.
+// String returns the font's name as the game shows it. Names have no spaces: the PNG
+// look chunk ("Arial 60") is split at the first one.
 func (f ChatFont) String() string {
-	if f == FontMukta {
+	switch f {
+	case FontMukta:
 		return "Mukta"
+	case FontSAMP:
+		return "SA-MP"
+	default:
+		return "Arial"
 	}
-	return "Arial"
 }
 
 // ParseChatFont returns the font named name (case-insensitive); unknown names are Arial,
 // the game's default.
 func ParseChatFont(name string) ChatFont {
-	if strings.EqualFold(name, FontMukta.String()) {
-		return FontMukta
+	for _, f := range ChatFonts {
+		if strings.EqualFold(name, f.String()) {
+			return f
+		}
 	}
 	return FontArial
 }

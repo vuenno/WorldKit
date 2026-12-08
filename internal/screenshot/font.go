@@ -29,6 +29,7 @@ type chatFace struct {
 // faceSet is a look's regular and italic faces.
 type faceSet struct {
 	regular, italic *chatFace
+	letterSpacing   float64 // added to every character's advance, in pixels
 }
 
 func (s faceSet) of(isItalic bool) *chatFace {
@@ -109,8 +110,11 @@ func facesFor(chatFont ChatFont, sizePx float64) faceSet {
 		return set
 	}
 	set := arialFaces(sizePx)
-	if chatFont == FontMukta {
+	switch chatFont {
+	case FontMukta:
 		set = muktaFaces(sizePx, set)
+	case FontSAMP:
+		set.letterSpacing = sampLetterSpacingPx
 	}
 	faceSets.byKey[key] = set
 	return set
@@ -122,8 +126,9 @@ func facesFor(chatFont ChatFont, sizePx float64) faceSet {
 // fonts keep screenshots working, drawn from their outlines.
 func arialFaces(sizePx float64) faceSet {
 	return faceSet{
-		regular: windowsFace("arialbd.ttf", gobold.TTF, sizePx),
-		italic:  windowsFace("arialbi.ttf", gobolditalic.TTF, sizePx),
+		regular:       windowsFace("arialbd.ttf", gobold.TTF, sizePx),
+		italic:        windowsFace("arialbi.ttf", gobolditalic.TTF, sizePx),
+		letterSpacing: chatLetterSpacingPx,
 	}
 }
 
@@ -152,8 +157,9 @@ func muktaFaces(sizePx float64, arial faceSet) faceSet {
 	boldItalic := bold
 	boldItalic.skew = fakeItalicSkew
 	return faceSet{
-		regular: &chatFace{outline: mukta, sizePx: sizePx, raster: bold, fallback: arial.regular},
-		italic:  &chatFace{outline: mukta, sizePx: sizePx, raster: boldItalic, fallback: arial.italic},
+		regular:       &chatFace{outline: mukta, sizePx: sizePx, raster: bold, fallback: arial.regular},
+		italic:        &chatFace{outline: mukta, sizePx: sizePx, raster: boldItalic, fallback: arial.italic},
+		letterSpacing: chatLetterSpacingPx,
 	}
 }
 

@@ -90,6 +90,33 @@ func (m *dropdownMenu) LayoutButton(gtx layout.Context, theme *material.Theme, l
 	return dims
 }
 
+// LayoutIconButton draws a compact icon button with a chevron that opens the menu, and the
+// menu below it while open.
+func (m *dropdownMenu) LayoutIconButton(gtx layout.Context, theme *material.Theme, icon strokeIcon, items []menuItem) layout.Dimensions {
+	m.growClicks(len(items))
+	dims := m.toggle.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		box := surfaceBox{fill: colorSurface, border: colorBorder, radius: radiusControl, height: controlHeightCompact, paddingX: spacingSmall}
+		if m.toggle.Hovered() || m.isOpen {
+			box.fill = colorElevatedSurface
+		}
+		return box.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			pointer.CursorPointer.Add(gtx.Ops)
+			row := layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}
+			return row.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions { return icon.Layout(gtx, iconSizeSmall, colorTextSecondary) }),
+				layout.Rigid(layout.Spacer{Width: spacingTiny}.Layout),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return iconChevronDown.Layout(gtx, iconSizeTiny, colorTextTertiary)
+				}),
+			)
+		})
+	})
+	if m.isOpen {
+		m.deferMenu(gtx, theme, dims.Size.Y, items)
+	}
+	return dims
+}
+
 func (m *dropdownMenu) deferMenu(gtx layout.Context, theme *material.Theme, buttonHeight int, items []menuItem) {
 	recording := op.Record(gtx.Ops)
 	m.layoutDismissLayer(gtx)
