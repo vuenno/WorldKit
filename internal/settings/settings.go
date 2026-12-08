@@ -70,6 +70,9 @@ type ExtractPreset struct {
 	// zero: none (the soft shadow). StrokeColor is its color, "#RRGGBB".
 	StrokeWidth int    `json:"strokeWidth,omitempty"`
 	StrokeColor string `json:"strokeColor,omitempty"`
+	// TextMode is how sharply the text is drawn: "Crisp" or "Pixel"; empty: "Smooth", the
+	// game's.
+	TextMode string `json:"textMode,omitempty"`
 }
 
 func (p ExportPreset) presetName() string  { return p.Name }

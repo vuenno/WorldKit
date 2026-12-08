@@ -68,10 +68,11 @@ code, whenever the change is worth noting:
   to headless Chrome drawing that CSS on a transparent page. Don't change one by eye:
   re-measure against Chrome (`chrome --headless=new --disable-gpu
   --force-device-scale-factor=1 --default-background-color=00000000 --screenshot`) and
-  keep the tests' Chromium values passing. Two exceptions are WorldKit's own and not
+  keep the tests' Chromium values passing. Three exceptions are WorldKit's own and not
   measured: the **SA-MP** look (`samp.go`, an approximation of the LSRP+ tool's SA-MP
-  text, to be tuned against its PNGs) and the optional **stroke** (`stroke.go`). Keep
-  them in those files and never let them change Arial/Mukta output without a stroke.
+  text, to be tuned against its PNGs), the optional **stroke** (`stroke.go`) and the
+  **Crisp/Pixel text modes** (`text_mode.go`). Keep them behind those options and never
+  let them change Arial/Mukta output in Smooth mode without a stroke.
 - Write user files through `internal/atomicfile` (temp file + rename), never in place.
 - **Diagnostics** go to `%AppData%\WorldKit\diagnostics\` (`internal/diagnostics`, started in
   `run.go`): `slog` output in `app.log` (previous run: `app.previous.log`) and unrecovered

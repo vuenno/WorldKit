@@ -211,7 +211,8 @@ const (
 	exportThumbHeight    = unit.Dp(54)
 	sliderKnobSize       = unit.Dp(16)
 	sliderTrackHeight    = unit.Dp(4)
-	menuWidth            = unit.Dp(260)
+	menuWidth            = unit.Dp(260) // narrowest a dropdown menu gets
+	menuMaxWidth         = unit.Dp(420) // widest: longer labels end in "…"
 	menuMaxHeight        = unit.Dp(360)
 	navBadgeSize         = unit.Dp(6) // the dot on a nav item with work in progress
 	checkBadgeSize       = unit.Dp(22)

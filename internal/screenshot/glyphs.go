@@ -29,10 +29,18 @@ type glyphRasterizer interface {
 type directWriteRasterizer struct {
 	font   *directwrite.Font
 	sizePx float32
+	mode   TextMode // anything but TextSmooth: hinted, not as Chromium draws
 }
 
 func (r directWriteRasterizer) rasterize(glyph sfnt.GlyphIndex, quarter int) (*image.Alpha, error) {
-	return r.font.GlyphMask(uint16(glyph), r.sizePx, float32(quarter)/subpixelSteps)
+	originX := float32(quarter) / subpixelSteps
+	switch r.mode {
+	case TextCrisp:
+		return r.font.HintedGlyphMask(uint16(glyph), r.sizePx, originX)
+	case TextPixel:
+		return r.font.AliasedGlyphMask(uint16(glyph), r.sizePx, originX)
+	}
+	return r.font.GlyphMask(uint16(glyph), r.sizePx, originX)
 }
 
 // outlineRasterizer draws glyphs from their outlines, as Chromium's Skia does for a style
@@ -44,6 +52,7 @@ type outlineRasterizer struct {
 	sizePx     float64
 	emboldenPx float64
 	skew       float64 // x shift per pixel above the baseline
+	isAliased  bool    // TextPixel: every pixel fully on or off
 }
 
 // fakeBoldPx is how much Skia thickens a glyph to fake bold at sizePx: a stroke of
@@ -74,7 +83,22 @@ func (r outlineRasterizer) rasterize(glyph sfnt.GlyphIndex, quarter int) (*image
 			}
 		}
 	}
-	return clearTypeCoverage(contours, float64(quarter)/subpixelSteps), nil
+	mask := clearTypeCoverage(contours, float64(quarter)/subpixelSteps)
+	if r.isAliased {
+		alias(mask)
+	}
+	return mask, nil
+}
+
+// alias turns mask's coverage to on or off: pixels at least half covered become full.
+func alias(mask *image.Alpha) {
+	for i, coverage := range mask.Pix {
+		if coverage >= 0x80 {
+			mask.Pix[i] = 0xFF
+		} else {
+			mask.Pix[i] = 0
+		}
+	}
 }
 
 // contour is one closed loop of a glyph outline in pixels, y growing down. ops say how

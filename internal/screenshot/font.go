@@ -3,6 +3,7 @@ package screenshot
 import (
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -30,6 +31,17 @@ type chatFace struct {
 type faceSet struct {
 	regular, italic *chatFace
 	letterSpacing   float64 // added to every character's advance, in pixels
+	// isSharp places characters on whole pixels, with whole-pixel advances (TextMode).
+	isSharp bool
+}
+
+// snap rounds a horizontal distance to whole pixels for sharp faces, so every character
+// starts on a pixel; other faces keep it as is.
+func (s faceSet) snap(px float64) float64 {
+	if s.isSharp {
+		return math.Round(px)
+	}
+	return px
 }
 
 func (s faceSet) of(isItalic bool) *chatFace {
@@ -94,6 +106,7 @@ func (f *chatFace) toPixels(designUnits fixed.Int26_6) float64 {
 type faceSetKey struct {
 	font   ChatFont
 	sizePx float64
+	mode   TextMode
 }
 
 var faceSets = struct {
@@ -101,21 +114,22 @@ var faceSets = struct {
 	byKey map[faceSetKey]faceSet
 }{byKey: map[faceSetKey]faceSet{}}
 
-// facesFor returns the faces a look's text is drawn with, at sizePx.
-func facesFor(chatFont ChatFont, sizePx float64) faceSet {
-	key := faceSetKey{chatFont, sizePx}
+// facesFor returns the faces a look's text is drawn with, at sizePx, in mode.
+func facesFor(chatFont ChatFont, sizePx float64, mode TextMode) faceSet {
+	key := faceSetKey{chatFont, sizePx, mode}
 	faceSets.Lock()
 	defer faceSets.Unlock()
 	if set, ok := faceSets.byKey[key]; ok {
 		return set
 	}
-	set := arialFaces(sizePx)
+	set := arialFaces(sizePx, mode)
 	switch chatFont {
 	case FontMukta:
-		set = muktaFaces(sizePx, set)
+		set = muktaFaces(sizePx, mode, set)
 	case FontSAMP:
 		set.letterSpacing = sampLetterSpacingPx
 	}
+	set.isSharp = mode.isSharp()
 	faceSets.byKey[key] = set
 	return set
 }
@@ -124,15 +138,15 @@ func facesFor(chatFont ChatFont, sizePx float64) faceSet {
 // draws them. Their license doesn't allow bundling them, but every Windows install has
 // them, so they are read from the Windows fonts folder. If that fails, the bundled Go
 // fonts keep screenshots working, drawn from their outlines.
-func arialFaces(sizePx float64) faceSet {
+func arialFaces(sizePx float64, mode TextMode) faceSet {
 	return faceSet{
-		regular:       windowsFace("arialbd.ttf", gobold.TTF, sizePx),
-		italic:        windowsFace("arialbi.ttf", gobolditalic.TTF, sizePx),
+		regular:       windowsFace("arialbd.ttf", gobold.TTF, sizePx, mode),
+		italic:        windowsFace("arialbi.ttf", gobolditalic.TTF, sizePx, mode),
 		letterSpacing: chatLetterSpacingPx,
 	}
 }
 
-func windowsFace(fileName string, fallback []byte, sizePx float64) *chatFace {
+func windowsFace(fileName string, fallback []byte, sizePx float64, mode TextMode) *chatFace {
 	path := filepath.Join(windowsDir(), "Fonts", fileName)
 	outline, err := parsedFont(path)
 	if err != nil {
@@ -140,9 +154,9 @@ func windowsFace(fileName string, fallback []byte, sizePx float64) *chatFace {
 		goFont := mustParse(fallback)
 		return &chatFace{outline: goFont, sizePx: sizePx, raster: outlineRasterizer{font: goFont, sizePx: sizePx}}
 	}
-	face := &chatFace{outline: outline, sizePx: sizePx, raster: outlineRasterizer{font: outline, sizePx: sizePx}}
+	face := &chatFace{outline: outline, sizePx: sizePx, raster: outlineRasterizer{font: outline, sizePx: sizePx, isAliased: mode == TextPixel}}
 	if drawn, err := directWriteFont(path); err == nil {
-		face.raster = directWriteRasterizer{font: drawn, sizePx: float32(sizePx)}
+		face.raster = directWriteRasterizer{font: drawn, sizePx: float32(sizePx), mode: mode}
 	} else {
 		slog.Warn("open screenshot font in DirectWrite, drawing outlines instead", "path", path, "error", err)
 	}
@@ -151,9 +165,9 @@ func windowsFace(fileName string, fallback []byte, sizePx float64) *chatFace {
 
 // muktaFaces are the bundled Mukta Regular with the synthetic bold (and italic) the game
 // draws it with. Characters Mukta lacks fall back to Arial, the game's sans-serif.
-func muktaFaces(sizePx float64, arial faceSet) faceSet {
+func muktaFaces(sizePx float64, mode TextMode, arial faceSet) faceSet {
 	mukta := mustParse(assets.MuktaRegular)
-	bold := outlineRasterizer{font: mukta, sizePx: sizePx, emboldenPx: fakeBoldPx(sizePx)}
+	bold := outlineRasterizer{font: mukta, sizePx: sizePx, emboldenPx: fakeBoldPx(sizePx), isAliased: mode == TextPixel}
 	boldItalic := bold
 	boldItalic.skew = fakeItalicSkew
 	return faceSet{

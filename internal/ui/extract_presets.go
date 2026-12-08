@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"gioui.org/layout"
 	"gioui.org/widget/material"
@@ -65,6 +66,9 @@ func (c *lookControls) currentPreset(name string) settings.ExtractPreset {
 	if stroke := c.stroke(); stroke.IsSet() {
 		preset.StrokeWidth, preset.StrokeColor = stroke.Width, screenshot.HexColor(stroke.Color)
 	}
+	if mode := screenshot.TextModes[c.textMode.selected]; mode != screenshot.TextSmooth {
+		preset.TextMode = mode.String()
+	}
 	return preset
 }
 
@@ -75,7 +79,8 @@ func (c *lookControls) applyPresetNamed(name string) {
 	}
 }
 
-// applyPreset sets the background, chat font and scale, max width and stroke from preset.
+// applyPreset sets the background, chat font and scale, max width, stroke and text mode
+// from preset.
 func (c *lookControls) applyPreset(preset settings.ExtractPreset) {
 	look := presetLook(preset)
 	c.backdrop.selected = backdropIndex(preset.Backdrop)
@@ -87,6 +92,7 @@ func (c *lookControls) applyPreset(preset settings.ExtractPreset) {
 	if stroke.IsSet() {
 		c.strokeWidth.value, c.strokeColor = stroke.Width, stroke.Color
 	}
+	c.textMode.selected = textModeIndex(screenshot.ParseTextMode(preset.TextMode))
 	c.presetName = preset.Name
 }
 
@@ -123,6 +129,15 @@ func chatFontIndex(chatFont screenshot.ChatFont) int {
 	return 0
 }
 
+func textModeIndex(mode screenshot.TextMode) int {
+	for i, known := range screenshot.TextModes {
+		if known == mode {
+			return i
+		}
+	}
+	return 0
+}
+
 // extractPresetSuggestion names a preset after its look: "Dark · Arial 60% · 500 wide".
 func extractPresetSuggestion(preset settings.ExtractPreset) string {
 	name := fmt.Sprintf("%s · %s", backdropLabels[backdropIndex(preset.Backdrop)], presetLook(preset))
@@ -132,11 +147,15 @@ func extractPresetSuggestion(preset settings.ExtractPreset) string {
 	if stroke := presetStroke(preset); stroke.IsSet() {
 		name += fmt.Sprintf(" · %d px stroke", stroke.Width)
 	}
+	if mode := screenshot.ParseTextMode(preset.TextMode); mode != screenshot.TextSmooth {
+		name += " · " + mode.String()
+	}
 	return name
 }
 
 // describeExtractPreset sums up a preset for Settings and the menu:
-// "Dark · Arial 60% · max 500 px", plus ", stroke 2 px" when it has one.
+// "Dark · Arial 60% · max 500 px", plus ", stroke 2 px" and ", crisp text" when it has
+// them.
 func describeExtractPreset(preset settings.ExtractPreset) string {
 	width := "in-game width"
 	if preset.WidthLimit > 0 {
@@ -146,7 +165,20 @@ func describeExtractPreset(preset settings.ExtractPreset) string {
 	if stroke := presetStroke(preset); stroke.IsSet() {
 		description += fmt.Sprintf(", stroke %d px", stroke.Width)
 	}
+	if mode := screenshot.ParseTextMode(preset.TextMode); mode != screenshot.TextSmooth {
+		description += ", " + strings.ToLower(mode.String()) + " text"
+	}
 	return description
+}
+
+// presetMenuDetail is the look shown beside a preset in the menu, or "" when its name
+// already says it (as the suggested names do).
+func presetMenuDetail(preset settings.ExtractPreset) string {
+	look := presetLook(preset).String()
+	if strings.Contains(preset.Name, look) {
+		return ""
+	}
+	return look
 }
 
 // layoutPresetMenuRow is the Preset dropdown, shown once any extract preset is saved.
@@ -157,7 +189,7 @@ func (c *lookControls) layoutPresetMenuRow(gtx layout.Context, theme *material.T
 	}
 	items := make([]menuItem, len(presets))
 	for i, preset := range presets {
-		items[i] = menuItem{label: preset.Name, detail: presetLook(preset).String()}
+		items[i] = menuItem{label: preset.Name, detail: presetMenuDetail(preset)}
 	}
 	label := c.presetName
 	if label == "" {
@@ -166,6 +198,6 @@ func (c *lookControls) layoutPresetMenuRow(gtx layout.Context, theme *material.T
 	return layout.Inset{Top: spacingMedium}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layoutOptionRow(gtx, theme, "Preset", func(gtx layout.Context, theme *material.Theme) layout.Dimensions {
 			return c.presetMenu.LayoutButton(gtx, theme, label, false, items)
-		}, "A saved background, chat font, scale, width and stroke.")
+		}, "A saved background, chat font, scale, width, stroke and text.")
 	})
 }
