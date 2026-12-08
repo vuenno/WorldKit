@@ -137,7 +137,8 @@ func (m *dropdownMenu) layoutDismissLayer(gtx layout.Context) {
 }
 
 func (m *dropdownMenu) layoutMenu(gtx layout.Context, theme *material.Theme, items []menuItem) layout.Dimensions {
-	gtx.Constraints = layout.Constraints{Max: image.Pt(gtx.Dp(menuWidth), gtx.Dp(menuMaxHeight))}
+	width := min(max(m.contentWidth(gtx, theme, items), gtx.Dp(menuWidth)), gtx.Dp(menuMaxWidth))
+	gtx.Constraints = layout.Constraints{Max: image.Pt(width, gtx.Dp(menuMaxHeight))}
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	return layout.Stack{}.Layout(gtx,
 		layout.Expanded(func(gtx layout.Context) layout.Dimensions {
@@ -158,6 +159,41 @@ func (m *dropdownMenu) layoutMenu(gtx layout.Context, theme *material.Theme, ite
 	)
 }
 
+// contentWidth is how wide the menu must be for its widest row to fit whole.
+func (m *dropdownMenu) contentWidth(gtx layout.Context, theme *material.Theme, items []menuItem) int {
+	measuring := op.Record(gtx.Ops)
+	defer measuring.Stop() // only sizes are wanted, not the drawing
+	gtx.Constraints = layout.Constraints{Max: image.Pt(1<<14, gtx.Dp(controlHeightSmall))}
+	widest := 0
+	for _, item := range items {
+		if item.isHeading {
+			continue
+		}
+		width := menuRowLabel(theme, item.label).Layout(gtx).Size.X
+		if item.detail != "" {
+			width += gtx.Dp(spacingMedium) + menuRowDetail(theme, item.detail).Layout(gtx).Size.X
+		}
+		widest = max(widest, width)
+	}
+	// The row's side insets, the menu's own padding and the room its list keeps for a
+	// scrollbar.
+	scrollbar := styledList(theme, &m.list).ScrollbarStyle.Width()
+	return widest + 2*gtx.Dp(spacingSmall) + 2*gtx.Dp(spacingTiny) + gtx.Dp(scrollbar)
+}
+
+func menuRowLabel(theme *material.Theme, text string) material.LabelStyle {
+	label := styledLabel(theme, textSizeSmall, font.Normal, colorTextPrimary, text)
+	label.MaxLines = 1
+	return label
+}
+
+func menuRowDetail(theme *material.Theme, text string) material.LabelStyle {
+	label := monoText(theme, textSizeCaption, text)
+	label.Color = colorTextTertiary
+	label.MaxLines = 1
+	return label
+}
+
 func (m *dropdownMenu) layoutRow(gtx layout.Context, theme *material.Theme, index int, item menuItem) layout.Dimensions {
 	if item.isHeading {
 		inset := layout.Inset{Top: spacingSmall, Bottom: spacingTiny, Left: spacingSmall}
@@ -176,16 +212,12 @@ func (m *dropdownMenu) layoutRow(gtx layout.Context, theme *material.Theme, inde
 		return inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			row := layout.Flex{Axis: layout.Horizontal, Alignment: layout.Middle}
 			return row.Layout(gtx,
-				layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-					label := styledLabel(theme, textSizeSmall, font.Normal, colorTextPrimary, item.label)
-					label.MaxLines = 1
-					return label.Layout(gtx)
-				}),
+				layout.Flexed(1, menuRowLabel(theme, item.label).Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					label := monoText(theme, textSizeCaption, item.detail)
-					label.Color = colorTextTertiary
-					label.MaxLines = 1
-					return label.Layout(gtx)
+					if item.detail == "" {
+						return layout.Dimensions{}
+					}
+					return layout.Inset{Left: spacingMedium}.Layout(gtx, menuRowDetail(theme, item.detail).Layout)
 				}),
 			)
 		})

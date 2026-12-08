@@ -27,6 +27,8 @@ type Style struct {
 	WidthLimit int
 	// Stroke outlines the text in place of the soft shadow; zero: the look's own effect.
 	Stroke Stroke
+	// Text is how sharply the text is drawn; the zero value, TextSmooth, is the game's.
+	Text TextMode
 }
 
 // The width limits a screenshot can be drawn with, in pixels.
@@ -69,7 +71,7 @@ func Render(lines []Line, style Style) (*Picture, error) {
 		return nil, ErrNoLines
 	}
 	geometry := geometryFor(style.Look)
-	faces := facesFor(geometry.look.Font, geometry.drawPx)
+	faces := facesFor(geometry.look.Font, geometry.drawPx, style.Text)
 	stroke := effectiveStroke(style)
 	grid := chatGrid(geometry, reachOf(stroke))
 	widthLimit := ClampWidthLimit(style.WidthLimit)
@@ -89,7 +91,7 @@ func Render(lines []Line, style Style) (*Picture, error) {
 	baselineOffset := geometry.baselineOffset(ascent, descent)
 	for index, row := range rows {
 		baseline := int(math.Floor(picture.grid.rowTop(index) + baselineOffset + 0.5))
-		if err := drawRow(picture.Image, row, rowOrigin{x: grid.Left, baseline: baseline}, stroke); err != nil {
+		if err := drawRow(picture.Image, row, rowOrigin{x: grid.Left, baseline: baseline, isSharp: style.Text.isSharp()}, stroke); err != nil {
 			return nil, err
 		}
 	}
@@ -137,6 +139,7 @@ func (g RowGrid) rowSpan(index int) (top, bottom int) {
 type rowOrigin struct {
 	x        float64
 	baseline int
+	isSharp  bool // characters land on whole pixels (TextMode)
 }
 
 // glyphRun is the glyphs of a run: characters of one color and style, as the game's chat
@@ -203,6 +206,9 @@ func placeGlyphs(chars []placedChar, origin rowOrigin) ([]placedGlyph, error) {
 			continue
 		}
 		quarters := int(math.Floor((origin.x+placed.x)*subpixelSteps + 0.5))
+		if origin.isSharp {
+			quarters = int(math.Floor(origin.x+placed.x+0.5)) * subpixelSteps
+		}
 		penX := floorDiv(quarters, subpixelSteps)
 		mask, err := glyphMask(placed.face, placed.glyph, quarters-penX*subpixelSteps)
 		if err != nil {

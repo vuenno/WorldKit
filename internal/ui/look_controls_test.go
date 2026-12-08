@@ -59,3 +59,45 @@ func TestOldPresetHasNoStroke(t *testing.T) {
 		t.Errorf("unreadable stroke color = %v, want black", stroke.Color)
 	}
 }
+
+func TestTextModePresetsSaveAndApply(t *testing.T) {
+	store := &memorySettings{}
+	c := newLookControls(store)
+	if preset := c.currentPreset("Smooth"); preset.TextMode != "" {
+		t.Errorf("smooth preset saves TextMode %q, want it left out", preset.TextMode)
+	}
+	c.textMode.selected = textModeIndex(screenshot.TextPixel)
+	preset := c.currentPreset("Pixel")
+	if preset.TextMode != "Pixel" {
+		t.Fatalf("saved TextMode = %q, want Pixel", preset.TextMode)
+	}
+	store.current.SaveExtractPreset(preset)
+
+	other := newLookControls(store)
+	other.applyPresetNamed("Pixel")
+	if got := other.Style().Text; got != screenshot.TextPixel {
+		t.Errorf("applied text mode = %v, want Pixel", got)
+	}
+	if description := describeExtractPreset(preset); !strings.HasSuffix(description, ", pixel text") {
+		t.Errorf("description = %q, want the text mode", description)
+	}
+	other.applyPreset(settings.ExtractPreset{Name: "Old", Backdrop: "dark"})
+	if got := other.Style().Text; got != screenshot.TextSmooth {
+		t.Errorf("a preset saved before text modes gives %v, want Smooth", got)
+	}
+}
+
+func TestPresetMenuDetailSkipsWhatTheNameSays(t *testing.T) {
+	tests := []struct {
+		preset settings.ExtractPreset
+		want   string
+	}{
+		{settings.ExtractPreset{Name: "Transparent · SA-MP 70%", ChatFont: "SA-MP", ChatScale: 70}, ""},
+		{settings.ExtractPreset{Name: "Forum", ChatFont: "Arial", ChatScale: 100}, "Arial 100%"},
+	}
+	for _, test := range tests {
+		if got := presetMenuDetail(test.preset); got != test.want {
+			t.Errorf("presetMenuDetail(%q) = %q, want %q", test.preset.Name, got, test.want)
+		}
+	}
+}

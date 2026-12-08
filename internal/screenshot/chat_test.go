@@ -80,7 +80,7 @@ func TestGeometryMatchesChromium(t *testing.T) {
 }
 
 func TestFacesHaveTheFontsMetrics(t *testing.T) {
-	ascent, descent := facesFor(FontMukta, 12.55).regular.verticalMetrics()
+	ascent, descent := facesFor(FontMukta, 12.55, TextSmooth).regular.verticalMetrics()
 	if math.Abs(ascent-14.18) > 0.01 || math.Abs(descent-6.68) > 0.01 {
 		t.Errorf("Mukta at 12.55 px: ascent %.3f, descent %.3f; want 14.18, 6.68", ascent, descent)
 	}
@@ -131,7 +131,7 @@ func TestCoverageTable(t *testing.T) {
 }
 
 func TestFakeBoldThickensGlyphs(t *testing.T) {
-	mukta := facesFor(FontMukta, 12.55)
+	mukta := facesFor(FontMukta, 12.55, TextSmooth)
 	face, glyph, ok := mukta.regular.lookup('H')
 	if !ok {
 		t.Fatal("Mukta has no H")
@@ -161,8 +161,8 @@ func ink(t *testing.T, raster glyphRasterizer, glyph sfnt.GlyphIndex) int {
 }
 
 func TestMuktaFallsBackToArial(t *testing.T) {
-	face, _, ok := facesFor(FontMukta, 12.55).regular.lookup('Ж') // Cyrillic: not in Mukta
-	if !ok || face == facesFor(FontMukta, 12.55).regular {
+	face, _, ok := facesFor(FontMukta, 12.55, TextSmooth).regular.lookup('Ж') // Cyrillic: not in Mukta
+	if !ok || face == facesFor(FontMukta, 12.55, TextSmooth).regular {
 		t.Errorf("lookup(Ж) = %v, %v; want Arial's face", face, ok)
 	}
 }

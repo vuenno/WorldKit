@@ -36,13 +36,20 @@ func (s Stroke) IsSet() bool {
 }
 
 // effectiveStroke is the stroke style's text is drawn with: the one picked, else the
-// look's own outline (SA-MP), else none.
+// look's own outline (SA-MP), else sharp text's hard outline, else none.
 func effectiveStroke(style Style) Stroke {
 	if style.Stroke.IsSet() {
 		return Stroke{Width: ClampStrokeWidth(style.Stroke.Width), Color: style.Stroke.Color}
 	}
-	return lookOutline(style.Font)
+	if outline := lookOutline(style.Font); outline.IsSet() || !style.Text.isSharp() {
+		return outline
+	}
+	return sharpOutline
 }
+
+// sharpOutline stands in for the soft shadow on sharp text: a blur would soften the
+// edges sharp text is for.
+var sharpOutline = Stroke{Width: 1, Color: color.NRGBA{A: 0xFF}}
 
 // reachOf is how far the text's ink reaches past its letters: the stroke, or the shadow.
 func reachOf(stroke Stroke) int {

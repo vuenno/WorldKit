@@ -45,6 +45,13 @@ const (
 	antialiasClearType   = 0
 	textureClearType3x1  = 1
 	measuringNatural     = 0
+	// Hinted and aliased text: GDI's classic rendering, outlines fitted to the pixel grid
+	// both ways, as Windows draws small UI text.
+	renderingModeGDIClassic = 2
+	measuringGDIClassic     = 1
+	renderingModeAliased    = 1
+	antialiasGrayscale      = 1
+	textureAliased1x1       = 0 // one byte a pixel: grayscale or aliased coverage
 
 	hresultFailureBit = 0x80000000
 )
@@ -149,6 +156,28 @@ type rect struct {
 // the pen's whole-pixel position, y growing down from the baseline; a glyph with no ink
 // (a space) has an empty mask.
 func (f *Font) GlyphMask(glyph uint16, sizePx, originX float32) (*image.Alpha, error) {
+	return f.glyphMask(glyph, sizePx, originX, renderSettings{renderingModeNatural, measuringNatural, antialiasClearType, textureClearType3x1})
+}
+
+// renderSettings are DirectWrite's options for one glyph.
+type renderSettings struct {
+	rendering, measuring, antialias, texture uintptr
+}
+
+// HintedGlyphMask draws glyph as GlyphMask does, but fitted to the pixel grid both ways
+// (GDI's classic rendering): crisper stems, at the cost of the shapes Chromium draws.
+// Draw it at a whole-pixel originX.
+func (f *Font) HintedGlyphMask(glyph uint16, sizePx, originX float32) (*image.Alpha, error) {
+	return f.glyphMask(glyph, sizePx, originX, renderSettings{renderingModeGDIClassic, measuringGDIClassic, antialiasClearType, textureClearType3x1})
+}
+
+// AliasedGlyphMask draws glyph hinted and without antialiasing: every pixel is fully
+// covered or empty, like a bitmap font. Draw it at a whole-pixel originX.
+func (f *Font) AliasedGlyphMask(glyph uint16, sizePx, originX float32) (*image.Alpha, error) {
+	return f.glyphMask(glyph, sizePx, originX, renderSettings{renderingModeAliased, measuringGDIClassic, antialiasGrayscale, textureAliased1x1})
+}
+
+func (f *Font) glyphMask(glyph uint16, sizePx, originX float32, settings renderSettings) (*image.Alpha, error) {
 	factory, err := sharedFactory()
 	if err != nil {
 		return nil, err
@@ -157,18 +186,25 @@ func (f *Font) GlyphMask(glyph uint16, sizePx, originX float32) (*image.Alpha, e
 	run := glyphRun{fontFace: f.face, fontEmSize: sizePx, glyphCount: 1, glyphIndices: &glyph, glyphAdvances: &advance}
 	var analysis *comObject
 	hr := call(factory, methodCreateGlyphRunAnalysis,
-		uintptr(unsafe.Pointer(&run)), 0, renderingModeNatural, measuringNatural, gridFitEnabled, antialiasClearType,
+		uintptr(unsafe.Pointer(&run)), 0, settings.rendering, settings.measuring, gridFitEnabled, settings.antialias,
 		floatArg(originX), floatArg(0), uintptr(unsafe.Pointer(&analysis)))
 	if failed(hr) {
 		return nil, fmt.Errorf("analyze glyph %d: HRESULT %#x", glyph, hr)
 	}
 	defer release(analysis)
 	var bounds rect
-	if hr := call(analysis, methodGetAlphaTextureBounds, textureClearType3x1, uintptr(unsafe.Pointer(&bounds))); failed(hr) {
+	if hr := call(analysis, methodGetAlphaTextureBounds, settings.texture, uintptr(unsafe.Pointer(&bounds))); failed(hr) {
 		return nil, fmt.Errorf("measure glyph %d: HRESULT %#x", glyph, hr)
 	}
 	mask := image.NewAlpha(image.Rect(int(bounds.left), int(bounds.top), int(bounds.right), int(bounds.bottom)))
 	if len(mask.Pix) == 0 {
+		return mask, nil
+	}
+	if settings.texture == textureAliased1x1 {
+		hr = call(analysis, methodCreateAlphaTexture, textureAliased1x1, uintptr(unsafe.Pointer(&bounds)), uintptr(unsafe.Pointer(&mask.Pix[0])), uintptr(len(mask.Pix)))
+		if failed(hr) {
+			return nil, fmt.Errorf("draw glyph %d: HRESULT %#x", glyph, hr)
+		}
 		return mask, nil
 	}
 	rgb := make([]byte, 3*len(mask.Pix))

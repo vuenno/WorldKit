@@ -181,7 +181,7 @@ Spacing follows a 4 dp grid: `spacingTiny` 4, `spacingSmall` 8, `spacingMedium` 
 | `snapDistance`          | 6 dp   | How close a dragged layer snaps to the canvas edges/center |
 | `layerRowHeight` / `layerThumbSize` | 34 / 24 dp | Layers list rows and thumbnails |
 | `exportThumbWidth` × `exportThumbHeight` | 96 × 54 dp | Saved Screenshots thumbnails |
-| `menuWidth` / `menuMaxHeight` | 260 / 360 dp | Dropdown menus                    |
+| `menuWidth` / `menuMaxWidth` / `menuMaxHeight` | 260 / 420 / 360 dp | Dropdown menus: as wide as their widest row, within these bounds; a row's detail sits 12 dp from its label |
 | `checkBadgeSize`        | 22 dp  | The check on a selected chat image card      |
 | `editorPagePadding`     | 24 dp  | The editor's page padding (the canvas needs the room) |
 
@@ -360,15 +360,18 @@ up to `extractDialogWidth` (720 dp) over the log viewer.
   **− 2 px +** (1–4 px) beside the switch and, 8 dp below, the stroke's color swatches
   (`strokeSwatches`: black, white, then chat colors; the chosen one ringed). Dark and Light
   hide the row and draw no stroke.
+- 8 dp below: "Text" + segmented control **Smooth · Crisp · Pixel** (default Smooth, the
+  game's) + caption "Smooth is the game's. Crisp and Pixel are sharper, with a hard
+  outline." (otherwise "Sharper than the game; lines may wrap a little differently.").
 - These option rows are `lookControls` (`internal/ui/look_controls.go`), shared with the
   Log Generator.
 - **Presets** (once any is saved): a "Preset" row above Background with a dropdown of the
   saved looks (name, "Arial 60%"; "Custom" once a choice changes) and caption "A saved
-  background, chat font, scale, width and stroke." The first Extract in a log starts with
+  background, chat font, scale, width, stroke and text." The first Extract in a log starts with
   the default preset from Settings. 12 dp below the last option: **Save as preset…**
   (`presetNaming`, as in the export dialog) saves background, chat font and scale, max
-  width and stroke; the in-game width is saved as "in-game width". Suggested names and
-  Settings rows read "Dark · Arial 60% · max 500 px" (", stroke 2 px" when it has one).
+  width, stroke and text mode; the in-game width is saved as "in-game width". Suggested names and
+  Settings rows read "Dark · Arial 60% · max 500 px" (", stroke 2 px" and ", crisp text" when it has them). The preset menu shows a look beside a name only when the name doesn't already contain it.
 - The body scrolls; the buttons stay in view 24 dp below it: primary **Save image** (image
   icon), secondary **Copy image** (copy icon; disabled while copying or with no text),
   secondary **Edit** (pencil icon; hidden once editing), secondary **Cancel**. Copy image
@@ -444,6 +447,11 @@ values (not dp/sp) because they describe the file, not the UI; they live in
   under the whole row, then the text on top. A chosen stroke replaces SA-MP's own
   outline. Margins grow to 5 px + the stroke when it reaches past the shadow's 2 px, and
   the PNG records it (tEXt `WorldKit:Stroke`, e.g. "3 #000000") so rows are found again.
+- **Text** (`text_mode.go`): **Smooth** is the game's. **Crisp** and **Pixel** start every
+  character on a whole pixel with whole-pixel advances and fit outlines to the pixel grid
+  (DirectWrite's GDI-classic rendering); Crisp keeps antialiasing, Pixel has none (each
+  pixel fully on or off; Mukta's outlines are cut at half coverage). Both swap the soft
+  shadow for a hard 1 px black outline (a chosen stroke, or SA-MP's own, still wins).
 - **Max width** (200–1800 px, default **772 px**: the in-game chat's 758 px of text plus
   the 7 px margins) caps the image: lines wrap at spaces and after a hyphen between
   letters, and a word longer than the limit breaks between characters, so the image is

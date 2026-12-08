@@ -12,13 +12,14 @@ import (
 
 // lookControls are the choices of how a chat image looks, shared by the Extract dialog and
 // the Log Generator: a saved preset, the background, chat font and scale, max width and,
-// on a transparent background, a stroke around the text.
+// on a transparent background, a stroke around the text, and how sharp the text is.
 type lookControls struct {
 	settings    SettingsStore // where extract presets are kept
 	backdrop    *segmentedControl
 	chatFont    *segmentedControl // screenshot.ChatFonts, in order
 	chatScale   *numberStepper
 	widthLimit  *numberStepper
+	textMode    *segmentedControl // screenshot.TextModes, in order
 	hasStroke   toggleSwitch
 	strokeWidth *numberStepper
 	strokeColor color.NRGBA
@@ -38,6 +39,7 @@ func newLookControls(settings SettingsStore) lookControls {
 		naming:   newPresetNaming(),
 		backdrop: newSegmentedControl(backdropLabels...),
 		chatFont: newSegmentedControl(chatFontLabels()...),
+		textMode: newSegmentedControl(textModeLabels()...),
 		chatScale: &numberStepper{
 			value: screenshot.DefaultChatScale,
 			min:   screenshot.MinChatScale, max: screenshot.MaxChatScale, increment: screenshot.ChatScaleStep, unit: "%",
@@ -65,6 +67,15 @@ func chatFontLabels() []string {
 	return labels
 }
 
+// textModeLabels names the text modes for the Text control, in screenshot.TextModes order.
+func textModeLabels() []string {
+	labels := make([]string, len(screenshot.TextModes))
+	for i, mode := range screenshot.TextModes {
+		labels[i] = mode.String()
+	}
+	return labels
+}
+
 // Update handles the controls' input and reports whether the look changed; err is set
 // when saving a preset failed.
 func (c *lookControls) Update(gtx layout.Context) (isChanged bool, err error) {
@@ -73,6 +84,7 @@ func (c *lookControls) Update(gtx layout.Context) (isChanged bool, err error) {
 	isLookChanged = c.chatFont.Update(gtx) || isLookChanged
 	isLookChanged = c.chatScale.Update(gtx) || isLookChanged
 	isLookChanged = c.widthLimit.Update(gtx) || isLookChanged
+	isLookChanged = c.textMode.Update(gtx) || isLookChanged
 	isLookChanged = c.updateStroke(gtx) || isLookChanged
 	if isLookChanged {
 		c.presetName = "" // the look no longer matches the preset
@@ -93,13 +105,15 @@ func (c *lookControls) updateStroke(gtx layout.Context) bool {
 	return isChanged
 }
 
-// Style returns the chosen look: backdrop, chat font and scale, max width and stroke.
+// Style returns the chosen look: backdrop, chat font and scale, max width, stroke and
+// text mode.
 func (c *lookControls) Style() screenshot.Style {
 	return screenshot.Style{
 		Look:       c.look(),
 		Backdrop:   backdropColor(c.backdrop.selected),
 		WidthLimit: c.widthLimit.value,
 		Stroke:     c.stroke(),
+		Text:       screenshot.TextModes[c.textMode.selected],
 	}
 }
 
@@ -130,6 +144,7 @@ const (
 	lookRowChatScale
 	lookRowWidthLimit
 	lookRowStroke
+	lookRowTextMode
 	lookRowPresetNaming
 	lookRowCount
 )
@@ -160,10 +175,19 @@ func (c *lookControls) layoutRow(gtx layout.Context, theme *material.Theme, inde
 			return layoutOptionRow(gtx, theme, "Max width", c.widthLimit.Layout, c.widthHint)
 		case lookRowStroke:
 			return layoutOptionRow(gtx, theme, "Stroke", c.layoutStrokeControl, c.strokeHint())
+		case lookRowTextMode:
+			return layoutOptionRow(gtx, theme, "Text", c.textMode.Layout, c.textModeHint())
 		default:
 			return c.naming.Layout(gtx, theme)
 		}
 	})
+}
+
+func (c *lookControls) textModeHint() string {
+	if screenshot.TextModes[c.textMode.selected] == screenshot.TextSmooth {
+		return "Smooth is the game's. Crisp and Pixel are sharper, with a hard outline."
+	}
+	return "Sharper than the game; lines may wrap a little differently."
 }
 
 func (c *lookControls) strokeHint() string {
